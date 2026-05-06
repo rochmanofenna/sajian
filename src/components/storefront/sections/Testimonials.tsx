@@ -3,6 +3,14 @@
 //
 // Vertical rhythm follows the scale in docs/codegen-audit-2026-04-27.md
 // (Layer 1.3): py-16 default.
+//
+// AI-PROVENANCE: renders owner-authored reviews only. Empty reviews
+// array MUST suppress the section — never ship fake customers
+// ("Budi S.", "Ibu Wati", "Rina S.") to a public storefront.
+// Fake testimonials are factual claims about customer behavior the
+// system has no way to verify; they read as deception, not opinion.
+// Owner-approved AI drafts will be gated via the upcoming provenance
+// schema.
 
 import type { SectionComponentProps } from '@/lib/storefront/section-types';
 
@@ -16,12 +24,6 @@ interface TestimonialsProps {
   heading?: string;
   reviews?: Review[];
 }
-
-const DEFAULT_REVIEWS: Review[] = [
-  { name: 'Budi S.', text: 'Makanannya enak banget, porsinya pas, dan bisa pesan langsung dari HP. Recommended!', rating: 5 },
-  { name: 'Ibu Wati', text: 'Saya sering pesan untuk catering kantor. Selalu on-time dan rasanya konsisten.', rating: 5 },
-  { name: 'Pak Hendro', text: 'Fresh, bersih, dan harga masih masuk akal. Cocok buat makan siang cepat.', rating: 4 },
-];
 
 function Stars({ n = 5, color }: { n?: number; color: string }) {
   const count = Math.max(0, Math.min(5, Math.round(n)));

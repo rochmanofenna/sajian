@@ -4,6 +4,12 @@
 -- Copy this file to 001_mindiology.sql (gitignored) and replace
 -- <<ESB_BEARER_TOKEN>> with the real value from your Kamarasan server's
 -- .env.production. The filled copy is local-only.
+--
+-- contact_email defaults to NULL by design. The previous template hardcoded
+-- 'hello@kamarasan.app' (a Kamarasan address that leaked into the Mindiology
+-- row on prod). Cleared 2026-05-06 as part of the AI-fabricated content
+-- audit; do not reintroduce a hardcoded address here. Owner sets this
+-- explicitly via /admin or chat.
 
 insert into public.tenants (
   slug, name, tagline,
@@ -18,7 +24,7 @@ insert into public.tenants (
   'Mindiology Coffee',
   'Order your favorite coffee & food',
   '{"primary": "#1B5E3B", "accent": "#C9A84C", "background": "#FDF6EC", "dark": "#1A1A18"}'::jsonb,
-  'hello@kamarasan.app',
+  null,
   null,
   '+62', 'Rp ', 'id-ID',
   '{"lat": -6.2788, "lng": 106.7142}'::jsonb,

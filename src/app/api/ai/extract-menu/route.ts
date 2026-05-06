@@ -10,6 +10,15 @@
 //
 // Returns a structured menu tree:
 //   { categories: [...], confidence, notes, summary: { pages_total, pages_ok, pages_failed } }
+//
+// AI-PROVENANCE: extracted descriptions and tags MUST come from the
+// menu itself. Never invent descriptions or descriptive tags. Empty
+// description / empty tags array is the correct output when the menu
+// doesn't show them. Bestseller / Favorit / Terlaris / chef's choice
+// tags are factual claims about customer behavior — they only ship
+// when the menu visually marks them. Owner-approved AI drafts will
+// be gated via the upcoming provenance schema before any customer-
+// facing render.
 
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
@@ -106,9 +115,9 @@ Rules:
   Plausibility check: any price < 1000 is wrong — multiply by 1000 (it was K-shorthand). Any price > 1,000,000 is also wrong (probably double-multiplied). Sane range: 5000–500000.
 - A category title appears as a large header on the page (e.g. BREAKFAST, MAINCOURSE, NOODLES, SANDWICH, RICE BOWL, SNACK, DESSERT, SOFT BREAD, DONUT, PASTRY, EXCLUSIVE BEVERAGE, CLASSIC COFFEE, FILTER COFFEE, NON COFFEE, MOCKTAIL, TEA, JUICE, MAKANAN, MINUMAN, NASI, LAUK, CEMILAN). Apply that category to every item under it on the page. If no header is visible, group everything under "Lainnya".
 - Keep item names IN INDONESIAN exactly as printed. Do not translate to English. Title-case is fine.
-- Description is the appetizing one-sentence blurb on the menu. If the menu has none, write a one-sentence Indonesian description yourself based on the item name.
+- Description is the appetizing one-sentence blurb on the menu. If the menu has no description for an item, leave description empty. Never invent a description from the item name — owner-authored content only.
 - If an item has S/M/L or Panas/Dingin variants, use the BASE name and the LOWEST price. Don't fork into multiple rows.
-- Only add the "bestseller" tag if the menu explicitly marks it (e.g. star, badge, "BEST SELLER" label).
+- Tags default to an empty array. ONLY add a tag when the menu visually marks the item with a star, badge, ribbon, or explicit text label (e.g. "BESTSELLER", "BARU", "PEDAS"). Do not invent descriptive tags ("Renyah", "Creamy", "Hot", "Cold", "Premium", "Hemat", "chef's choice", etc.) from the item name or description. Bestseller / Favorit / Terlaris tags are factual claims about customer behavior — they only ship when the menu itself says so.
 - If a price is genuinely unreadable, set price=0 and add the item name to "notes". Don't drop the item.
 - This is one PAGE of a multi-page menu. Don't mention other pages.`;
 

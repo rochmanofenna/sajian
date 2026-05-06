@@ -3,6 +3,12 @@
 // Announcement — thin bar at the top of the page OR a first-visit modal.
 // Modal dismissal is remembered per-tenant in localStorage so returning
 // customers aren't bothered.
+//
+// AI-PROVENANCE: renders owner-authored messages only. Empty message
+// MUST suppress the announcement — never substitute generic greetings
+// like "Selamat datang di {name}!" Those are AI-slop on a public
+// storefront. Owner-approved AI drafts will be gated via the upcoming
+// provenance schema.
 
 import { useEffect, useState } from 'react';
 import type { SectionComponentProps } from '@/lib/storefront/section-types';
@@ -26,13 +32,13 @@ export function Announcement({ section, ctx, props }: SectionComponentProps<Anno
 }
 
 function Bar({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: AnnouncementProps }) {
-  const msg = props.message ?? `Selamat datang di ${ctx.name}!`;
+  // props.message is guaranteed non-empty by the parent suppression.
   return (
     <div
       className="sticky top-0 z-20 px-4 py-2 text-center text-xs font-medium"
       style={{ background: ctx.colors.primary, color: ctx.colors.background }}
     >
-      <span>{msg}</span>
+      <span>{props.message}</span>
       {props.cta_label && props.cta_href && (
         <a
           href={props.cta_href}
@@ -79,7 +85,7 @@ function Modal({
   }
 
   if (!open) return null;
-  const msg = props.message ?? `Selamat datang di ${ctx.name}! Order sekarang.`;
+  // props.message is guaranteed non-empty by the parent suppression.
 
   return (
     <div
@@ -107,7 +113,7 @@ function Modal({
         >
           {ctx.name}
         </h3>
-        <p className="mt-2 text-sm opacity-85 leading-relaxed">{msg}</p>
+        <p className="mt-2 text-sm opacity-85 leading-relaxed">{props.message}</p>
         <div className="mt-4 flex items-center gap-2">
           {props.cta_label && props.cta_href && (
             <a

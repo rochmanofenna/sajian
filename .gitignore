@@ -46,3 +46,7 @@ next-env.d.ts
 supabase/seed/001_mindiology.sql
 docs/
 supabase/.temp/
+
+# stray reference material the user pastes into the repo root
+Cover*.pdf
+references/
