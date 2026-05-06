@@ -67,6 +67,14 @@ function WhatsappCta({
 }
 
 export function Contact({ section, ctx, props }: SectionComponentProps<ContactProps>) {
+  // Suppress when no contact info populated. Otherwise the section
+  // renders just a "Kontak kami" heading + dead whitespace
+  // (Kamarasan failure mode 2026-05-03). Require at least one of:
+  // address (props or ctx), whatsapp (props or ctx), or hours_line.
+  const hasAddress = (props.address ?? ctx.address ?? '').trim().length > 0;
+  const hasWhatsapp = (props.whatsapp ?? ctx.whatsapp ?? '').trim().length > 0;
+  const hasHours = (props.hours_line ?? '').trim().length > 0;
+  if (!hasAddress && !hasWhatsapp && !hasHours) return null;
   if (section.variant === 'with_map') return <WithMap ctx={ctx} props={props} />;
   return <Simple ctx={ctx} props={props} />;
 }

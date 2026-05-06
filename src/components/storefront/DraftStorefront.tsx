@@ -50,6 +50,34 @@ export function DraftStorefront(props: {
       ? props.draft.sections
       : defaultSections();
 
+  // At-render-time variant promotion — Phase 1.1 + 1.3. Defaults
+  // from defaultSections() pick safe variants (hero/gradient,
+  // about/simple) that always render even when the draft has no
+  // imagery. But once the draft has a hero photo, the cinematic
+  // hero/fullscreen variant tells a much stronger story (cf.
+  // Mindiology cover aesthetic — full-bleed photo, name + tagline
+  // overlaid). Same for about: with_image gives the section visual
+  // mass instead of centered prose surrounded by whitespace.
+  //
+  // Only promote in DraftStorefront — launched tenants in
+  // StorefrontHome render whatever variant their owner explicitly
+  // chose via chat. Auto-promoting there would silently rewrite
+  // their site without consent.
+  const promoted = rawSections.map((s) => {
+    const sectionProps = (s.props ?? {}) as Record<string, unknown>;
+    if (s.type === 'hero' && s.variant === 'gradient' && ctx.heroImageUrl) {
+      return { ...s, variant: 'fullscreen' };
+    }
+    if (s.type === 'about' && s.variant === 'simple') {
+      const aboutImage =
+        (sectionProps.image_url as string | undefined) ?? ctx.heroImageUrl;
+      if (aboutImage) {
+        return { ...s, variant: 'with_image' };
+      }
+    }
+    return s;
+  });
+
   // Override every section's cta_href to scroll to the FULL menu
   // section rendered at the bottom of the page (DraftMenuPreview,
   // id="sj-full-menu"). Owners watching the preview iframe expect
@@ -59,7 +87,7 @@ export function DraftStorefront(props: {
   // Live-launch path is untouched — this component is never reached
   // for tenants with a real `tenants` row, and the live /menu route
   // takes over there with its own data path.
-  const sections = rawSections.map((s) => ({
+  const sections = promoted.map((s) => ({
     ...s,
     props: { ...(s.props ?? {}), cta_href: '#sj-full-menu' },
   }));

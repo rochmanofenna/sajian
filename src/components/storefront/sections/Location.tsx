@@ -16,6 +16,10 @@ interface LocationProps {
 
 export function Location({ ctx, props }: SectionComponentProps<LocationProps>) {
   const address = props.address ?? ctx.address ?? '';
+  // Suppress when no address AND no explicit query — falling back to
+  // ctx.name as the query produces a generic "search Google for the
+  // restaurant's name" map embed that's worse than no map at all.
+  if (!address.trim() && !props.query?.trim()) return null;
   const query = props.query ?? address ?? ctx.name;
   const encoded = encodeURIComponent(query);
   const embedSrc = `https://www.google.com/maps?q=${encoded}&output=embed`;

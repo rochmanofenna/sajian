@@ -36,6 +36,15 @@ function waUrl(phone?: string | null) {
 }
 
 export function Social({ section, ctx, props }: SectionComponentProps<SocialProps>) {
+  // Suppress when no social handles populated. The Feed variant also
+  // requires photos, but a heading-only social section reads as a
+  // dead block on the storefront.
+  const hasAnyHandle =
+    Boolean(props.instagram?.trim()) ||
+    Boolean(props.tiktok?.trim()) ||
+    Boolean(props.facebook?.trim()) ||
+    Boolean(props.whatsapp?.trim());
+  if (!hasAnyHandle && section.variant !== 'feed') return null;
   if (section.variant === 'feed') return <Feed ctx={ctx} props={props} />;
   return <Icons ctx={ctx} props={props} />;
 }

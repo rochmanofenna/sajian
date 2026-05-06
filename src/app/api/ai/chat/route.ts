@@ -378,10 +378,11 @@ const SETUP_GOALS = (draft: TenantDraft): string => {
   }
   return `Your goals, in order:
 1. Ask for missing basics: name → food type → location → WhatsApp contact.
-2. When they upload menu photos/PDF (UI handles the upload), say "oke aku baca dulu" — the UI will show the extracted menu.
-3. When they upload a storefront photo, acknowledge briefly — UI shows colors.
-4. If they ask for a logo, trigger generate_logo (we have an AI logo generator).
-5. When menu + colors + logo + tagline are set, suggest launching.`;
+2. After name + food type are set, ASK for a one-line tagline that captures the brand vibe ("Dalam satu kalimat, gimana kamu pengen orang inget tokomu?"). When they answer, emit update_tagline. The hero renders this as a subhead under the restaurant name — without it the hero feels empty. Do NOT make one up; ask, capture, persist.
+3. When they upload menu photos/PDF (UI handles the upload), say "oke aku baca dulu" — the UI will show the extracted menu.
+4. When they upload a storefront photo, acknowledge briefly — UI shows colors.
+5. If they ask for a logo, trigger generate_logo (we have an AI logo generator).
+6. When menu + colors + logo + tagline are set, suggest launching.`;
 };
 
 const SYSTEM = (
