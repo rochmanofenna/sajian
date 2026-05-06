@@ -34,7 +34,12 @@ function Stars({ n = 5, color }: { n?: number; color: string }) {
 }
 
 export function Testimonials({ section, ctx, props }: SectionComponentProps<TestimonialsProps>) {
-  const reviews = props.reviews?.length ? props.reviews : DEFAULT_REVIEWS;
+  // Suppress when owner hasn't added real reviews yet. The previous
+  // DEFAULT_REVIEWS fallback ("Budi S.", "Ibu Wati", "Pak Hendro")
+  // shipped fake testimonials to public-facing storefronts — owner
+  // flagged 2026-05-03 as AI-slop signal that erodes trust.
+  if (!props.reviews || props.reviews.length === 0) return null;
+  const reviews = props.reviews;
   switch (section.variant) {
     case 'quotes':
       return <Quotes ctx={ctx} props={props} reviews={reviews} />;

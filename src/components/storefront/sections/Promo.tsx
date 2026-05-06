@@ -65,6 +65,11 @@ function bannerBackground(
 }
 
 export function Promo({ section, ctx, props }: SectionComponentProps<PromoProps>) {
+  // Suppress when nothing of substance to render. Empty promo banners
+  // produce dead "section heading + nothing" blocks on the storefront.
+  // We require at least a headline OR body text; CTA-only promos are
+  // not meaningful by themselves.
+  if (!props.headline?.trim() && !props.body?.trim()) return null;
   if (section.variant === 'card') return <Card ctx={ctx} props={props} />;
   if (section.variant === 'countdown') return <Countdown ctx={ctx} props={props} />;
   if (section.variant === 'floating') return <FloatingClient ctx={ctx} props={props} />;

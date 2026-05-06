@@ -16,6 +16,11 @@ interface AnnouncementProps {
 }
 
 export function Announcement({ section, ctx, props }: SectionComponentProps<AnnouncementProps>) {
+  // Suppress when owner hasn't authored a real message. The previous
+  // "Selamat datang di {name}!" fallback is generic AI-slop on a
+  // public storefront — better to hide the announcement entirely
+  // than ship a dead-greeting bar above every page.
+  if (!props.message?.trim()) return null;
   if (section.variant === 'modal') return <Modal ctx={ctx} props={props} sectionId={section.id} />;
   return <Bar ctx={ctx} props={props} />;
 }
