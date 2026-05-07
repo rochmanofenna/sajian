@@ -19,12 +19,20 @@
 
 **Round 2 (2026-05-07, after Ryan's plan-diff review):**
 
-7. **`interior_image_url`** — TENANT-LEVEL field on ctx, parallel to `team_image_url`. Same one-source-of-truth reasoning. Migration 024 adds both fields plus `theme_preset` plus `theme_preset_source`.
+7. **`interior_image_url`** — TENANT-LEVEL field on ctx, parallel to `team_image_url`. Same one-source-of-truth reasoning.
 8. **`theme_preset_source` provenance column** — distinguishes `ai_default` from `owner_chosen` so future preset-rule improvements only re-evaluate AI-default tenants. Same architectural family as the deferred provenance system; adding now avoids retrofitting later. Two-state enum (no `ai_drafted_pending` — theme preset has no draft-then-approve state).
 9. **`wordmark-overlay` trigger fix** — keys on restaurant name length (≤ 3 words AND ≤ 18 chars), not tagline length. The variant treats the NAME as oversized typographic display; long names break the aesthetic.
 10. **`editorial` graceful degradation** — when `no heroImageUrl + logo` triggers editorial, the variant must adapt (logo as right-column focal point, no empty image placeholder). Implemented in PR-A's `Editorial` component, not punted to a separate variant.
 11. **Theme preset auto-pick is conservative + multi-signal** — fires `minimalist` or `playful` only when ≥ 2 positive signals align (owner_language + brand_color HSL combo + menu_signal + tagline_tone). Default fallback is `editorial`. Never default to `playful` on uncertainty — wrong-fit playful reads worse than house-default.
 12. **Chat onboarding asks bundled into PR-C** — system prompt is already being touched for variant selection rules; chat asks for `team_image_url` + `interior_image_url` ride alongside in the same review pass, gated so existing tenants aren't re-prompted post-onboarding.
+
+**Round 3 (2026-05-07, second pass after Ryan's read-the-actual-doc review):**
+
+13. **Font stacks locked per preset** — Fraunces (editorial + playful display), Inter (universal body), Manrope (minimalist display), DM Sans (playful body). Avoided categories: display scripts (Caveat / Pacifico / Permanent Marker — weak Indonesian rendering), overused condensed sans (Bebas Neue — house-style cliché), generic display fonts that depend on illustration-not-typography. Concrete font stacks revisited only if PR-D reference-proximity eval fails AND we've ruled out other quality issues.
+14. **Hero rule priority: wordmark-overlay wins for short-name + image** — rule 1 fires first; logo (if present) rides along as small corner mark. Reverses round-2's tentative "fullscreen-with-logo wins" decision. Rationale: editorial archetype (Lula reference) leads with typography, not logo overlays. Long names still fall through to fullscreen variants — wordmark fires only when name is short enough for typographic display to work.
+15. **Migration split into 024 + 025** — `024-team-and-interior-images.sql` (image columns) + `025-theme-preset.sql` (preset enum + source). Independently shippable; if theme preset enum has an issue, image columns still land.
+16. **🛑 Checkpoint criteria are now concrete** — apply the reference-proximity eval (criterion 3, same 3/3 threshold as Phase 2 verified-live) to the HERO SECTION IN ISOLATION after PR-A. Three decision rules: 3/3 → PR-B scope shrinks, 2/3 → PR-B full scope, 1/3 or 0/3 → STOP and diagnose. Real decision gate, not a vibe check.
+17. **Cultural-fit check documented in implementation sequence** — moved from Open Items to PR-D step 6. Show regenerated outputs to family, ask gut-reaction question, dial back Western reference proximity if response is "too cold / too American." Manual gut-check before verified-live, not a formal eval criterion.
 
 ## Out of scope (deferred, do not add to this PR or any Phase 2 implementation PR)
 
@@ -129,13 +137,43 @@ Variant components read `ctx.themePreset` (default `'editorial'` if unset) and u
 
 Owner can override via `/admin` after launch.
 
-**Schema additions (small migration in PR-A, separate from the deferred provenance migration):**
+### Font stacks per preset (locked here to avoid Google Fonts traps for Indonesian rendering)
+
+| Preset | Display | Body | Eyebrow / Accent |
+|---|---|---|---|
+| `editorial` | **Fraunces** (variable serif, free, Google Fonts) | **Inter** | Inter `font-feature-settings: 'smcp'`, uppercase, tracking 0.18em |
+| `minimalist` | **Manrope** (or **Inter Display** if narrower fallback needed) | **Inter** | Inter small-caps, generous tracking, light weight |
+| `playful` | **Fraunces** at heavier display weights with optional italic axis (warmth without cursive) | **DM Sans** (rounded, friendly, strong Indonesian rendering) | Color-block chip backgrounds for eyebrow text — playfulness from color/asymmetry, NOT from script/cursive fonts |
+
+**Avoided font categories** (Google Fonts traps that misfire in Indonesian rendering):
+
+- Display scripts (Caveat, Pacifico, Permanent Marker, Sacramento) — weak Latin-extended coverage, awkward Indonesian-specific accents (`é`, long-tail diacritics on words like "café"), look generic-trendy at scale.
+- Overused condensed sans (Bebas Neue, Anton) — Sajian's house-style failure mode; the wrong condensed sans + Inter is the AI-generated-startup-site cliché.
+- Generic display fonts that depend on illustration / photography to carry the personality. The Goodboybob lesson: its playfulness is *illustration + photography mix*, NOT typography alone. Replicating it via cursive fonts produces something that thinks it's playful but renders as generic-trendy.
+
+**Why these specific choices:**
+
+- **Fraunces** handles Indonesian diacritics well, has variable axes for editorial (subdued) AND playful (heavier weight, slight optical italic) treatments, free on Google Fonts. Used in two presets to reduce font-load weight.
+- **Inter** is the universal-fallback geometric sans — bulletproof Indonesian coverage, multiple weights, free.
+- **Manrope** is Inter's slightly-warmer sibling — softer terminals, better fit for minimalist preset's premium register without becoming generic.
+- **DM Sans** is rounded enough to feel friendly without becoming cartoony — pairs with Fraunces display in the playful preset for warmth without screaming.
+
+**Total font families to load:** 4 (Fraunces, Inter, Manrope, DM Sans). All variable / subset-able. Acceptable bundle weight. Concrete font choices revisited only if PR-D's reference-proximity eval fails AND we've ruled out other quality issues first.
+
+### Schema additions — split migrations
+
+Two independent migrations in PR-A (independently shippable; if one fails, the other still lands):
 
 ```sql
--- migration 024-tenant-presentation-fields.sql
+-- migration 024-team-and-interior-images.sql
 ALTER TABLE public.tenants
   ADD COLUMN IF NOT EXISTS team_image_url TEXT NULL,
-  ADD COLUMN IF NOT EXISTS interior_image_url TEXT NULL,
+  ADD COLUMN IF NOT EXISTS interior_image_url TEXT NULL;
+```
+
+```sql
+-- migration 025-theme-preset.sql
+ALTER TABLE public.tenants
   ADD COLUMN IF NOT EXISTS theme_preset TEXT NULL CHECK (
     theme_preset IS NULL OR theme_preset IN ('editorial','minimalist','playful')
   ),
@@ -145,6 +183,8 @@ ALTER TABLE public.tenants
 ```
 
 Surfaced as `ctx.teamImageUrl`, `ctx.interiorImageUrl`, `ctx.themePreset` in `src/lib/storefront/section-types.ts`. `theme_preset_source` is internal — never reaches `ctx`.
+
+**Why split:** image columns and theme preset are independent concerns. Splitting means an enum-constraint issue on `theme_preset` doesn't block the image columns from landing, and future audits trace image bugs vs theme bugs separately. `theme_preset_source` rides with `theme_preset` because the source is inseparable from its preset (provenance tracking belongs with the data it tracks).
 
 **Why `theme_preset_source`:** Distinguishes AI auto-picks from owner explicit choices. When preset rules improve in a future iteration, only `ai_default` rows get re-evaluated; `owner_chosen` rows are respected as deliberate overrides. Same architectural family as the deferred provenance system — adding it here avoids retrofitting later. Two-state enum (not four) because there's no AI-drafted-pending-approval state for theme preset; AI just picks and ships, owner can override.
 
@@ -157,7 +197,7 @@ Surfaced as `ctx.teamImageUrl`, `ctx.interiorImageUrl`, `ctx.themePreset` in `sr
 | `split` | KEEP, polish | 2-col with hero image right; refresh type treatment per archetype |
 | `fullscreen` | KEEP, polish | Adds `treatment: 'standard' \| 'cinematic'` prop (folds image-dominant) |
 | `editorial` | KEEP, polish | 12-col grid, large display headline; type treatment respects theme preset |
-| `wordmark-overlay` | NEW | Full-bleed `heroImageUrl`; restaurant name as oversized typographic wordmark; minimal CTA in lower corner |
+| `wordmark-overlay` | NEW | Full-bleed `heroImageUrl`; restaurant name as oversized typographic wordmark (the wordmark IS the primary brand mark in this variant); if a logo also exists, it renders as a small corner mark for brand consistency without competing with the wordmark; minimal CTA in lower corner |
 | `photo-collage` | NEW | 3-5 menu item photos in asymmetric mosaic; restaurant name + tagline overlaid in colored card |
 | `editorial-quote` | NEW | Pull-quote tagline rendered as oversized italic display; small image; eyebrow text |
 | ~~`gradient`~~ | DELETE | Was the "flat green block" case |
@@ -202,22 +242,25 @@ featured_items: ['category-tiles', 'horizontal-carousel', 'grid', 'spotlight'],
 
 **Re-engineered approach:** Deterministic rules embedded in the system prompt (`src/lib/ai/system-prompt.ts`). AI pattern-matches ctx → variant. DraftStorefront promotion logic gets removed in PR-C once AI selection is reliable.
 
-**Hero rules (ctx → variant) — ordered, first match wins:**
+**Hero rules (ctx → variant) — explicit numbered priority, top-down match-first-wins:**
 
 ```
-heroImageUrl + logo (any name length)                       → fullscreen treatment=standard (logo as overlay)
-heroImageUrl + no logo + name_short (≤3 words AND ≤18 chars) → wordmark-overlay
-heroImageUrl + no logo + name_long                          → fullscreen treatment=cinematic
-no heroImageUrl + many menu photos (≥6 items with image)    → photo-collage
-no heroImageUrl + logo + tagline                            → editorial-quote
-no heroImageUrl + logo + no tagline                         → editorial (logo-focal, see "Editorial graceful degradation" below)
-no heroImageUrl + no logo + tagline                         → split (placeholder image slot)
-no heroImageUrl + no logo + no tagline                      → SUPPRESS (let about lead)
+1. heroImageUrl + name_short (≤3 words AND ≤18 chars)        → wordmark-overlay
+                                                                (logo, if present, renders as small corner mark)
+2. heroImageUrl + name_long + logo                            → fullscreen treatment=standard (logo as overlay)
+3. heroImageUrl + name_long + no logo                         → fullscreen treatment=cinematic
+4. no heroImageUrl + many menu photos (≥6 items with image)   → photo-collage
+5. no heroImageUrl + logo + tagline                           → editorial-quote
+6. no heroImageUrl + logo + no tagline                        → editorial (logo-focal — see graceful degradation below)
+7. no heroImageUrl + no logo + tagline                        → split (placeholder image slot)
+8. no heroImageUrl + no logo + no tagline                     → SUPPRESS (let about lead)
 ```
+
+**Resolution for the most common onboarding case** (heroImageUrl + tagline + logo + short name): rule 1 fires. Wordmark-overlay wins; the logo rides along as a small corner mark. Rationale — for the editorial archetype (Lula reference), typographic treatment of the name leads the brand mark, with the logo present but secondary. This matches the references better than logo-overlay for short-name tenants.
+
+For long-name tenants with image + logo, rule 2 fires (wordmark fails on long names regardless of logo presence). For long-name with image and no logo, rule 3 fires.
 
 `name_short` keys on the restaurant name itself, not the tagline. Rationale: `wordmark-overlay` treats the NAME as oversized typographic display — long names like "Kamarasan Soulfood Nusantara" wrap awkwardly and break the wordmark aesthetic. The variant fires only for short-brand-name + image combos where the typographic treatment shines.
-
-When logo + heroImageUrl both exist, fullscreen-with-logo wins over wordmark-overlay because the logo IS the brand mark and doesn't need a typographic substitute.
 
 **Editorial graceful degradation (logo-only, no heroImageUrl):**
 
@@ -319,20 +362,25 @@ Sequencing isolates "variant system improvement" from "model improvement." Swap 
 
 This plan PR (#23) → Ryan greenlight → implementation:
 
-**PR-A · Hero variant catalog + theme preset scaffolding + schema migration**
-- Migration `024-team-image-and-theme-preset.sql` (`team_image_url`, `theme_preset`)
-- `src/lib/storefront/theme-presets.ts` (NEW) — three presets with token tables
-- `src/lib/storefront/section-types.ts` — variant catalog updated, `ctx.teamImageUrl` + `ctx.themePreset` surfaced
-- `src/components/storefront/sections/Hero.tsx` — gradient/minimal/video deleted, fullscreen `treatment` prop added, three new variants implemented
-- `/admin` — owner UI to upload team image + pick theme preset (TBD: AI auto-pick first, manual override surfaces in /admin if owner wants to override)
+**PR-A · Hero variant catalog + theme preset scaffolding + schema migrations**
+- Migration `024-team-and-interior-images.sql` (`team_image_url`, `interior_image_url`)
+- Migration `025-theme-preset.sql` (`theme_preset` enum + `theme_preset_source` provenance)
+- `src/lib/storefront/theme-presets.ts` (NEW) — three presets with token tables AND concrete font stacks per Section B (Fraunces / Inter / Manrope / DM Sans)
+- `src/lib/storefront/section-types.ts` — variant catalog updated; `ctx.teamImageUrl`, `ctx.interiorImageUrl`, `ctx.themePreset` surfaced
+- `src/components/storefront/sections/Hero.tsx` — gradient/minimal/video deleted, fullscreen `treatment` prop added, three new variants implemented (`wordmark-overlay`, `photo-collage`, `editorial-quote`); `editorial` updated for logo-only graceful degradation
+- `/admin` — scaffolding-only: barebones dropdown writing to `tenant.theme_preset` (flips `theme_preset_source` to `owner_chosen`); upload affordances for `team_image_url` + `interior_image_url`. One-line description per option, no preview, no comparison view. Polish slips.
 
 **🛑 Checkpoint after PR-A merges + Vercel deploys, before PR-B starts:**
-- Snapshot all 3 family tenants' apex pages with new heroes (and theme presets auto-picked / manually set as appropriate)
-- Compare against the three reference URLs at 1280px
-- **Decision rule:**
-  - Hero alone closes ≥ 50% of perceived gap to references → PR-B can be scoped lighter than estimated; about + featured-items don't need to do all the work
-  - Hero closes 30-50% of gap → PR-B at original scope (all about + featured items variants, full prompt re-engineering in PR-C)
-  - Hero closes < 30% → structural problem (theme preset isn't carrying enough of the aesthetic). Iterate theme tokens before PR-B starts. Don't pile on more variants if the foundation isn't holding.
+
+Apply the **reference-proximity eval (criterion 3) to the HERO SECTION IN ISOLATION**, not the full page. Crop screenshots to just the above-the-fold hero region for the 3 family tenants. Side-by-side against the 3 reference URLs' hero sections at 1280px. Ryan rates each Sajian hero "same quality bracket" / "borderline" / "fall short."
+
+**Concrete decision rule:**
+
+- **3/3 hits same-bracket-or-borderline** → hero alone is doing most of the design work. PR-B scope shrinks: about + featured items might just need polish on existing variants, not the full new-variant set. Re-spec PR-B before opening it.
+- **2/3 hits same-bracket-or-borderline** → PR-B ships full scope as planned (founder-portrait, interior-shot, category-tiles, horizontal-carousel).
+- **1/3 or 0/3 hits** → STOP. Hero variants alone aren't fixing the design problem. Possible causes: theme preset tokens are wrong, font choices are wrong, references don't translate to Indonesian context, or variant primitives are insufficient. Diagnose before continuing. Do not pile on more variants if the foundation isn't holding.
+
+This is a real decision gate, not a vibe check. The 3/3 criterion mirrors the same eval used at Phase 2 verified-live, applied earlier and narrower so we know the foundation is sound before building on top.
 
 **PR-B · About + FeaturedItems variant additions**
 - `About.tsx` — `founder-portrait` + `interior-shot` implementations
@@ -352,13 +400,24 @@ This plan PR (#23) → Ryan greenlight → implementation:
 
 Why bundled here, not deferred: migration 024 adds `team_image_url` + `interior_image_url`, which `founder-portrait` and `interior-shot` variants depend on. Without chat asks to populate these fields, the new variants are dormant features waiting on a future /admin UX. PR-C is already touching the system prompt for variant selection rules — the chat asks are the same surface area, same review pass.
 
-**PR-D · Cross-tenant regeneration + reference-proximity eval**
-- Trigger regeneration of all 3 family tenants
-- Capture before/after screenshots
-- Side-by-side with reference URLs
-- Ryan runs reference proximity eval (manual)
-- Pass → Phase 2 ships verified-live, audit class closes for design quality.
-- Fail → iterate per Track A trigger criteria.
+**PR-D · Cross-tenant regeneration + reference-proximity eval + cultural-fit check**
+
+1. Trigger regeneration of all 3 family tenants on the new variant catalog + theme preset system.
+2. Capture full-page incognito apex screenshots (1280px) for each: Mindiology, Sandwicherie, Kamarasan.
+3. Side-by-side with reference URLs (Lula / Blue Bottle / Goodboybob).
+4. **Reference-proximity eval (formal):** Ryan rates each Sajian output as "same quality bracket" / "borderline" / "fall short." Pass criterion: 3/3 same-or-borderline, zero fall-short.
+5. **Variant differentiation eval, cross-tenant differentiation eval, no-flat-block eval, AI variant selection accuracy eval** — automated, run via `scripts/codegen-eval.mjs` extension shipped in PR-C.
+6. **Cultural-fit check (manual gut-check, not formal eval):** Show regenerated outputs to Ryan's family (the Mindiology / Sandwicherie / Kamarasan owners). Ask the gut-reaction question:
+   - "Does this feel like a real Indonesian coffee shop?" (Mindiology)
+   - "Does this feel like a real sandwich place in Jakarta?" (Sandwicherie)
+   - "Does this feel like a real Indonesian soulfood restaurant?" (Kamarasan)
+
+   The 3 Western references set the QUALITY BAR; cultural-fit check is a separate axis. If family says "feels too American," "too cold," "too austere" — that's signal to dial back Western reference proximity in iteration and pull warmer Indonesian aesthetic cues through tenant data (color palette adjustments, copy register, food-culture motifs from menu items / regional names). Not a formal eval pass criterion — family is the eval, gut reaction is the result. Hold as a check before marking Phase 2 verified-live.
+
+7. **Decision:**
+   - All formal evals pass + cultural-fit check passes → Phase 2 ships verified-live, design-quality audit class closes.
+   - Formal evals pass but cultural-fit fails → iterate aesthetic direction (theme preset tokens, possibly add fourth Kamarasan-class archetype) before declaring verified-live.
+   - Formal evals fail → iterate per Track A model-swap trigger criteria.
 
 Each PR ships verified-live before the next starts. Same discipline as #21 / #22.
 
