@@ -1,168 +1,315 @@
 # Phase 2 — Design Quality Plan
 
-**Goal:** Storefronts look like real Indonesian indie coffee shops (Kopi Tuku / Tanamera / Filosofi Kopi quality bracket), not "AI generated this." Cinematic photography, real type pairing, sectional rhythm, intentional composition. Not flat green blocks with a name centered on them.
+**Status:** Decisions confirmed (2026-05-07), references anchored. Plan refined. Greenlight from Ryan triggers PR-A.
 
-**Status:** Sketch / scaffolding. Reference URLs from Ryan pending — the variant catalog details (specific aesthetic direction, type pairing, photo treatment) get firmed up against those URLs once they land. Plan structure + AI prompt approach + eval criteria are locked here.
+**Goal:** Storefronts hit Lula Cafe / Blue Bottle / Goodboybob quality bracket — typography hierarchy, photo treatment, sectional rhythm, intentional composition. Bahasa Indonesia copy + Indonesian aesthetic cues come through tenant data (logo, hero image, color choices, food photography), NOT through template defaults that look American.
 
 **Discipline:** Plan PR first, Ryan reviews before any implementation code lands. Same as #22.
 
-## Out of scope (deferred, do not add to this PR)
+## Decisions confirmed
 
-- Provenance schema (migration 024 + `src/lib/provenance.ts`)
+1. **Hero pruning** — DELETE `gradient` + `minimal` from catalog. No weak fallbacks. Empty-ctx case suppresses hero entirely (let about lead).
+2. **`image-dominant`** — FOLD into `fullscreen` with `treatment: 'standard' | 'cinematic'` prop. Two redundant variants would confuse AI selection.
+3. **`video`** — REMOVE from catalog. Dead code; no orphan variants.
+4. **`team_image`** — TENANT-LEVEL field on ctx (`tenants.team_image_url` + surfaced as `ctx.teamImageUrl`). One source of truth, owner uploads once, reused across any people-y section.
+5. **`horizontal-carousel`** — REPLACE existing `horizontal` in-place. Rename in catalog. Don't coexist.
+6. **Eval reference proximity** — TIGHTEN to 3/3 hit "same quality bracket" OR "borderline." Zero "fall short." A complete archetype failure cannot pass.
+
+## Out of scope (deferred, do not add to this PR or any Phase 2 implementation PR)
+
+- Provenance schema (migration 024-provenance + `src/lib/provenance.ts`)
 - Address reconciliation across the four sources (Sandwicherie / Kamarasan / Mindiology)
 - Mindiology stale-branch deletion (SLE + KCG)
 - Operational claims sibling ticket (`tenants.features` + `tiers` schema defaults)
 - Kedai/template Bahasa localization (task #108)
 - Architectural review tasks (#95, #96, #97)
 
-All of the above queue behind Phase 2 ship + verified-live.
+## A. Aesthetic direction — anchored to references
 
-## A. Variant catalog audit + additions
+**Quality bracket, not cultural register.** The three references define typography / photography / structural quality. They are NOT a styling guide to mimic. Bahasa Indonesia + warm Indonesian aesthetic cues (food culture, regional motifs, warm tones) come through tenant data — not through template defaults that look American.
 
-### Current state inventory
+### Three archetypes
 
-`src/lib/storefront/section-types.ts:12` declares the variant catalog:
+**Archetype 1 — Editorial / Type-driven** · anchor: [Lula Cafe](https://www.lulacafe.com/)
 
-| Section | Catalog | Implemented (in `src/components/storefront/sections/`) | Notes |
-|---|---|---|---|
-| `hero` | gradient, minimal, split, fullscreen, editorial, **video** | gradient, minimal, split, fullscreen, editorial | `video` is in catalog but no code path — AI can pick it, falls through to default `gradient` |
-| `about` | simple, with_image, story | all 3 | story has fabricated-timeline fallback already removed in #22 |
-| `featured_items` | horizontal, grid, spotlight | all 3 | |
-| `gallery` | grid, carousel, featured | all 3 | |
-| `promo` | banner, card, countdown, floating | all 4 | |
-| `contact` | simple, with_map | all 2 | |
-| `testimonials` | cards, quotes, grid | all 3 | DEFAULT_REVIEWS removed in #22 |
-| `social` | icons, feed | all 2 | |
-| `announcement` | bar, modal | all 2 | |
-| `canvas` | freeform | 1 | |
+| Axis | Direction |
+|---|---|
+| Typography | Serif display headline (substantial weight) + geometric sans body |
+| Photo treatment | Photo-as-art-object — single large photo per section, never collaged within one section, lots of breathing room |
+| Color | Restrained palette — 1-2 brand colors used sparsely, off-white/cream as field |
+| Structure | Strong sectional hierarchy — clear major-section breaks vs. minor transitions |
+| Family-tenant fit | Mindiology Coffee (modern casual cafe + bakery) |
 
-### Hero — audit + replace + add
+**Archetype 2 — Photo-dominant minimalist** · anchor: [Blue Bottle](https://bluebottlecoffee.com/us/eng)
 
-Existing variant assessment (Ryan to confirm post-URLs):
+| Axis | Direction |
+|---|---|
+| Typography | Editorial sans display (Inter / Manrope-class) + matching body + small-caps eyebrow above headlines |
+| Photo treatment | Single full-bleed image per landing surface, type overlaid in bottom corner (NOT centered) |
+| Color | High-contrast — restrained palette with heavy use of white/cream and one accent |
+| Structure | Premium spacing — generous whitespace, slow rhythm, restrained motion |
+| Family-tenant fit | Future external vendors (specialty / third-wave). May not match any current family tenant directly. |
 
-- **`gradient`** (default fallback) — solid color gradient bg with faint hero image overlay (20%). This is the "flat green block with name centered" case Ryan flagged. **Replace or significantly rework.**
-- **`minimal`** — white bg + colored text, just lockup/tagline/CTA. Plain, low-personality. **Likely replace.**
-- **`split`** — 2-column desktop with hero image right. Decent but generic. **Keep, polish type treatment.**
-- **`fullscreen`** — full-bleed hero image with dark gradient overlay. Strongest of the current set. **Keep, refine.**
-- **`editorial`** — 12-col grid, large serif name, eyebrow text, side image. Refined. **Keep, refine.**
-- **`video`** — declared in catalog but not implemented. **Either implement or remove from catalog.**
+**Archetype 3 — Playful / color-rich** · anchor: [Goodboybob](https://goodboybob.com/)
 
-New variants (Ryan's spec):
+| Axis | Direction |
+|---|---|
+| Typography | Rounded sans display + body, optional handwritten/script accent |
+| Photo treatment | Alternating sections — color-block backgrounds for some sections, photographic for others |
+| Color | Bright palette, multiple accents, color-block as section background (not just accent) |
+| Structure | Casual hand-feel — slight asymmetry, looser type tracking, playful spacing |
+| Family-tenant fit | Sandwicherie Lakeside (casual sandwich shop, energetic) |
 
-- **`wordmark-overlay`** — full-bleed `heroImageUrl` as canvas, restaurant name rendered as oversized typographic wordmark (no logo image — wordmark is the brand mark), minimal CTA in lower corner. Best when there's a strong photograph + the tagline is short or absent.
-- **`photo-collage`** — 3–5 menu item photos arranged in mosaic (asymmetric grid), restaurant name + tagline overlaid in a colored card in one corner. Selected when no `heroImageUrl` but menu items have images (the Sandwicherie case — 178 of 265 items have photos).
-- **`editorial-quote`** — refinement of `editorial`. Pull-quote from tagline rendered as oversized italic typography (reference: Filosofi Kopi style), small image, eyebrow text. For tenants with a strong narrative tagline.
-- **`image-dominant`** — proposed by Ryan; likely overlaps with `fullscreen`. **Decision needed:** is this meaningfully different from `fullscreen` with property tweaks, or net-new? Lean toward collapsing into `fullscreen` with `intensity: 'cinematic'` prop unless Ryan's reference URLs argue otherwise.
+### Open question on Kamarasan
 
-Net change: 5 implemented → likely 5–7 implemented after audit (replace 1–2 weak, add 3 new, possibly fold `image-dominant` into `fullscreen` properties).
+Kamarasan = "Soulfood Nusantara" (Indonesian comfort food). Doesn't cleanly map to any of the three reference archetypes. Likely a fourth implicit archetype — warm / traditional / food-culture-forward — that the variant catalog needs to support but for which we have no reference URL.
 
-### About — audit + add
+**Plan:** Phase 2 designs against the three referenced archetypes. Kamarasan's regeneration in PR-D will surface whether the variant catalog + theme preset system can express its archetype implicitly (warm color treatment + food-photography focus + regional cues from tenant logo/colors), or whether a fourth archetype needs to be added in a follow-up. Defer the answer to PR-D evidence rather than designing speculatively now.
 
-Existing 3 are usable. Adding:
+### Secondary references (gut-check, do not anchor against)
 
-- **`founder-portrait`** — vertical image (founder/family/team) + caption + body text in adjacent column. Owner uploads a separate "team_image" prop.
-- **`interior-shot`** — wide interior shot full-bleed top, text in colored card overlapping the image's bottom edge.
+- Stumptown — overlaps Blue Bottle archetype; rugged register
+- Foxy Loxy — specialty-with-strong-place-character, moody editorial
+- Saxbys — chain aesthetic, not relevant to indie restaurants
 
-### Featured items / menu preview — audit + add
+## B. Theme preset system (NEW scope under Phase 2)
 
-Existing `horizontal` is weak (looks like a flat scroll-row of cards). Adding:
+The variant catalog is structural primitives. Aesthetic identity comes from typography + color treatment + spacing + photo treatment combined. To produce three differentiated archetypes from the same variants, each tenant needs a `theme_preset` that variant components respect at render time.
 
-- **`category-tiles`** — 4–6 large color-blocked tiles, one per category, each with one representative item photo. Selected when `menu_categories.length >= 4` and items have images.
-- **`horizontal-carousel`** — refinement of `horizontal`. Scroll-snap, photo-dominant cards with overlay text. Replaces or augments current `horizontal`.
+**Why this is in scope (not optional):**
 
-## B. AI variant selection — prompt re-engineering
+Without per-tenant theme presets, all three family tenants render the same variants with the same type and color treatment, just with different content. That auto-fails the cross-tenant differentiation eval AND the reference proximity eval (single archetype output can't span Lula + Blue Bottle + Goodboybob). The variant catalog alone is insufficient.
 
-**Current behavior:** AI picks variants somewhat arbitrarily. `src/components/storefront/DraftStorefront.tsx` has post-hoc promotion logic (`gradient → fullscreen if heroImageUrl`). That's a band-aid for AI picking the wrong variant upfront.
+**Shape (locked in PR-A design):**
 
-**Re-engineered approach:** Deterministic selection rules embedded in the system prompt (`src/lib/ai/system-prompt.ts`) so the AI picks correctly the first time. DraftStorefront promotion logic gets removed once AI selection is reliable.
+```ts
+// src/lib/storefront/theme-presets.ts (NEW)
+export type ThemePreset = 'editorial' | 'minimalist' | 'playful';
+
+export interface ThemeTokens {
+  typography: {
+    display_font: string;        // Google Fonts family
+    body_font: string;
+    eyebrow_style: 'small_caps' | 'mono_uppercase' | 'none';
+    scale: 'editorial' | 'tight';   // headline scale ramp
+  };
+  color: {
+    palette_density: 'restrained' | 'rich';   // how many colors deployed at once
+    primary_deployment: 'sparse' | 'block' | 'accent';
+    field: 'cream' | 'white' | 'tinted';
+  };
+  spacing: {
+    rhythm: 'generous' | 'tight';
+    section_break: 'soft' | 'hard';
+  };
+  photo_treatment: {
+    style: 'art_object' | 'mosaic' | 'alternating';
+  };
+}
+
+export const THEME_TOKENS: Record<ThemePreset, ThemeTokens> = {
+  editorial:   { /* anchored to Lula Cafe */ },
+  minimalist:  { /* anchored to Blue Bottle */ },
+  playful:     { /* anchored to Goodboybob */ },
+};
+```
+
+Variant components read `ctx.themePreset` (default `'editorial'` if unset) and use the corresponding tokens. AI selection (PR-C) auto-picks the preset based on tenant signals (existing color palette, food vs. coffee vs. dessert hints from menu, owner's stated vibe in onboarding chat).
+
+Owner can override via `/admin` after launch.
+
+**Schema additions (small migration in PR-A, separate from the deferred provenance migration):**
+
+```sql
+-- migration 024-team-image-and-theme-preset.sql
+ALTER TABLE public.tenants
+  ADD COLUMN IF NOT EXISTS team_image_url TEXT NULL,
+  ADD COLUMN IF NOT EXISTS theme_preset TEXT NULL CHECK (
+    theme_preset IS NULL OR theme_preset IN ('editorial','minimalist','playful')
+  );
+```
+
+Surfaced as `ctx.teamImageUrl` and `ctx.themePreset` in `src/lib/storefront/section-types.ts`.
+
+## C. Variant catalog — final shape
+
+### Hero — 6 variants after Phase 2 (was 5 implemented + 1 dead)
+
+| Variant | Status | Notes |
+|---|---|---|
+| `split` | KEEP, polish | 2-col with hero image right; refresh type treatment per archetype |
+| `fullscreen` | KEEP, polish | Adds `treatment: 'standard' \| 'cinematic'` prop (folds image-dominant) |
+| `editorial` | KEEP, polish | 12-col grid, large display headline; type treatment respects theme preset |
+| `wordmark-overlay` | NEW | Full-bleed `heroImageUrl`; restaurant name as oversized typographic wordmark; minimal CTA in lower corner |
+| `photo-collage` | NEW | 3-5 menu item photos in asymmetric mosaic; restaurant name + tagline overlaid in colored card |
+| `editorial-quote` | NEW | Pull-quote tagline rendered as oversized italic display; small image; eyebrow text |
+| ~~`gradient`~~ | DELETE | Was the "flat green block" case |
+| ~~`minimal`~~ | DELETE | Plain, low-personality |
+| ~~`video`~~ | DELETE | Dead code in catalog, no implementation |
+
+### About — 5 variants after Phase 2
+
+| Variant | Status | Notes |
+|---|---|---|
+| `simple` | KEEP | Body + heading, no image |
+| `with_image` | KEEP | Body + heading + side image (heroImageUrl) |
+| `story` | KEEP | Timeline (timeline fallback already removed in #22) |
+| `founder-portrait` | NEW | Vertical image (sourced from `ctx.teamImageUrl`) + caption + body in adjacent column |
+| `interior-shot` | NEW | Wide interior shot full-bleed top, text in colored card overlapping bottom edge |
+
+### Featured items — 4 variants after Phase 2 (was 3, +1 net via rename)
+
+| Variant | Status | Notes |
+|---|---|---|
+| `category-tiles` | NEW | 4-6 large color-blocked tiles, one per category, each with one representative item photo |
+| `horizontal-carousel` | NEW (replaces `horizontal`) | Scroll-snap, photo-dominant cards with overlay text |
+| `grid` | KEEP | 2-col cards |
+| `spotlight` | KEEP | Single featured item, large |
+| ~~`horizontal`~~ | RENAME → `horizontal-carousel` | Existing implementation rebuilt; no coexistence |
+
+### Catalog file changes
+
+`src/lib/storefront/section-types.ts` `SECTION_VARIANTS`:
+
+```ts
+hero: ['split', 'fullscreen', 'editorial', 'wordmark-overlay', 'photo-collage', 'editorial-quote'],
+about: ['simple', 'with_image', 'story', 'founder-portrait', 'interior-shot'],
+featured_items: ['category-tiles', 'horizontal-carousel', 'grid', 'spotlight'],
+```
+
+(Other section types unchanged in this phase.)
+
+## D. AI variant selection — deterministic rules
+
+**Current behavior:** AI picks variants somewhat arbitrarily. `src/components/storefront/DraftStorefront.tsx` has post-hoc promotion logic (`gradient → fullscreen if heroImageUrl`). Band-aid for AI picking wrong variant upfront.
+
+**Re-engineered approach:** Deterministic rules embedded in the system prompt (`src/lib/ai/system-prompt.ts`). AI pattern-matches ctx → variant. DraftStorefront promotion logic gets removed in PR-C once AI selection is reliable.
 
 **Hero rules (ctx → variant):**
 
 ```
-heroImageUrl present + tagline present (>= 8 words)        → wordmark-overlay
-heroImageUrl present (only)                                → fullscreen
-heroImageUrl present + logo present                        → fullscreen (logo as overlay)
-no heroImageUrl + many menu photos (>= 6 items with image) → photo-collage
-no heroImageUrl + logo present + tagline present           → editorial-quote
-no heroImageUrl + logo present + no tagline                → editorial
-no heroImageUrl + no logo + tagline present                → split (with placeholder image slot)
-no heroImageUrl + no logo + no tagline                     → SUPPRESS hero entirely (let about lead)
+heroImageUrl + tagline (>= 8 words)              → wordmark-overlay
+heroImageUrl + tagline (short or absent)         → fullscreen treatment=cinematic
+heroImageUrl + logo                              → fullscreen treatment=standard (logo as overlay)
+no heroImageUrl + many menu photos (>= 6)        → photo-collage
+no heroImageUrl + logo + tagline                 → editorial-quote
+no heroImageUrl + logo + no tagline              → editorial
+no heroImageUrl + no logo + tagline              → split (placeholder image slot)
+no heroImageUrl + no logo + no tagline           → SUPPRESS (let about lead)
 ```
 
 **About rules (ctx → variant):**
 
 ```
-team_image present (separate from heroImageUrl) + body  → founder-portrait
-heroImageUrl present + body present                     → with_image
-no image + body present + 3+ timeline entries           → story
-no image + body present                                 → simple
-body absent                                             → SUPPRESS (already done in #22)
+ctx.teamImageUrl present + body                  → founder-portrait
+heroImageUrl + body                              → with_image
+ctx.interior_image_url present + body            → interior-shot   (TBD: do we add another tenant field?)
+no image + body + 3+ timeline entries            → story
+no image + body                                  → simple
+body absent                                      → SUPPRESS (already done in #22)
 ```
+
+(Decision flag: `interior-shot` needs a source image. Either add `tenants.interior_image_url` as a third image field, or use `ctx.heroImageUrl` and let owner choose between `with_image` and `interior-shot` via /admin. Lean toward the latter — fewer fields, owner control via section-level prop. Lock in PR-A.)
 
 **Featured items rules (ctx → variant):**
 
 ```
-menu_categories.length >= 4 + items have photos (>=50%) → category-tiles
-menu_categories.length 1-3 + items have photos (>=50%)  → horizontal-carousel
-menu_categories.length any + low photo coverage (<50%)  → grid
-single category, <= 6 items                             → spotlight
+menu_categories.length >= 4 + items have photos (>=50%)  → category-tiles
+menu_categories.length 1-3 + items have photos (>=50%)   → horizontal-carousel
+menu_categories.length any + low photo coverage (<50%)   → grid
+single category, <= 6 items                              → spotlight
 ```
 
-These rules ship as a structured rule list in the system prompt. The AI doesn't reason about them — it pattern-matches the ctx to the rule and emits the variant string.
+**Theme preset auto-pick rules (ctx → preset):**
 
-## C. Eval coverage — locked criteria
+```
+tenant signals "specialty coffee" / "third-wave"          → minimalist
+tenant signals "casual cafe" / "bakery" / "modern coffee" → editorial
+tenant signals "playful" / "dessert" / "casual food"      → playful
+default (no signal)                                       → editorial
+```
 
-Defined here so we don't post-hoc rationalize what counts as "good enough."
+(Signals come from menu category names + tenant tagline + onboarding chat answers. Specifics locked in PR-C.)
 
-**Phase 2 passes if:** 4 of 5 below pass; reference proximity hits "same quality bracket" on >= 2 of 3 reference URLs.
+## E. Eval coverage — locked criteria
 
-1. **Variant differentiation eval** — 9 synthetic ctx combinations (logo: y/n × heroImageUrl: y/n × menu photo coverage: 0/medium/high; the unmatchable combos collapse). Each combination must produce a visually distinct hero variant. Pass: 8/9 distinct.
+**Phase 2 passes if:** 4 of 5 below pass; reference proximity hits "same quality bracket" OR "borderline" on **3 of 3** references (zero "fall short").
+
+1. **Variant differentiation eval** — 9 synthetic ctx combinations (logo: y/n × heroImageUrl: y/n × menu photo coverage: 0/medium/high). Each combination produces a visually distinct hero variant. Pass: 8/9 distinct.
 
 2. **Cross-tenant differentiation eval** — Mindiology / Sandwicherie / Kamarasan storefronts at 200px-wide thumbnails compared. Tenant identity must be visually distinguishable without name labels (no clone-stamping). Pass: 3/3 pairs distinguishable.
 
-3. **Reference proximity eval** — side-by-side with each of Ryan's 3 reference URLs at 1280px. Ryan rates each Sajian output as "in same quality bracket" / "borderline" / "fall short." Pass: 2 of 3 hit "same quality bracket."
+3. **Reference proximity eval** — side-by-side with each of Ryan's 3 reference URLs at 1280px. Ryan rates each Sajian output as "in same quality bracket" / "borderline" / "fall short." **Pass: 3/3 same-bracket-or-borderline. Zero fall-short.** Tightened from 2/3 — a complete archetype failure cannot pass.
 
-4. **No flat-block fallback eval** — render with zero ctx (no logo, no image, no tagline). Must have hierarchy, type personality, deliberate composition. Pass: not a solid color block with centered text.
+4. **No flat-block fallback eval** — render with zero ctx (no logo, no image, no tagline). Either suppresses hero entirely OR (if rule says different) renders with hierarchy + type personality + deliberate composition. Pass: not a solid color block with centered text.
 
-5. **AI variant selection accuracy eval** — 20 prompts per ctx-condition × 9 conditions = 180 evals run through `scripts/codegen-eval.mjs` (extends existing route registry in `scripts/ai-routes.json`). AI picks rules-dictated variant. Pass: >= 95% accuracy across the 180 evals.
+5. **AI variant selection accuracy eval** — 20 prompts per ctx-condition × 9 conditions = 180 evals through `scripts/codegen-eval.mjs`. AI picks rules-dictated variant. Pass: ≥ 95% accuracy.
 
 Evals 1, 2, 4, 5 automatable in CI. Eval 3 manual (Ryan's call).
 
-## D. Cross-tenant visual QA
+## F. Cross-tenant visual QA
 
-1. Snapshot current Mindiology / Sandwicherie / Kamarasan storefronts (3 incognito apex screenshots, baseline).
+Process:
+
+1. Snapshot current Mindiology / Sandwicherie / Kamarasan storefronts (3 incognito apex screenshots, baseline). **This already exists in `/tmp/sajian-pre-write-snapshot.json` from #22's discipline; baseline screenshots taken at PR-A start.**
 2. Trigger regeneration via the new AI pipeline.
 3. Snapshot regenerated storefronts.
 4. Before/after side-by-side for Ryan review.
-5. If regeneration produces visual regressions on any tenant, iterate prompt/variant code before merging the implementation PR.
+5. Visual regressions on any tenant → iterate prompt/variant code before merging the implementation PR.
 
-## E. Track A — model swap (sequential, confirmed)
+## G. Track A — model swap (sequential, unchanged)
 
-Phase 2 ships on Sonnet 4.6. Evals above run.
+Phase 2 ships on Sonnet 4.6. All evals run.
 
-- If Phase 2 hits the pass criteria → done, no model swap.
-- If Phase 2 fails reference proximity on >= 2 of 3 refs AND we've iterated prompt twice without hitting bar → flip codegen route to Opus 4.7 (single config change in `src/lib/ai/anthropic.ts`), re-run all 5 evals, compare deltas.
+- Phase 2 hits pass criteria → done, no model swap.
+- Phase 2 fails reference proximity (≥ 1 fall-short) AND prompt iteration twice without hitting bar → flip codegen route to Opus 4.7 in `src/lib/ai/anthropic.ts`, re-run all 5 evals, compare deltas.
 
-This sequencing isolates "variant system improvement" from "model improvement" so we know what drove quality. Defining the swap trigger criteria here means we can't post-hoc decide to swap because output "feels off."
+Sequencing isolates "variant system improvement" from "model improvement." Swap trigger criteria locked here so we can't post-hoc decide to swap because output "feels off."
 
-## F. Implementation sequence
+## H. Implementation sequence — checkpointed
 
-This plan PR → Ryan reviews → reference URLs arrive → plan refined with URL-anchored aesthetic direction → plan greenlit → implementation lands as separate PRs:
+This plan PR (#23) → Ryan greenlight → implementation:
 
-- **PR-A**: Hero variant catalog (replacements + new components: `wordmark-overlay`, `photo-collage`, `editorial-quote`; decisions on `gradient` / `minimal` / `image-dominant`)
-- **PR-B**: About + FeaturedItems variant additions (`founder-portrait`, `interior-shot`, `category-tiles`, `horizontal-carousel`)
-- **PR-C**: AI prompt re-engineering (rules embedded in `src/lib/ai/system-prompt.ts`) + eval expansion in `scripts/codegen-eval.mjs` + remove DraftStorefront promotion band-aid
-- **PR-D**: Cross-tenant regeneration + before/after screenshots + Ryan reference-proximity eval
+**PR-A · Hero variant catalog + theme preset scaffolding + schema migration**
+- Migration `024-team-image-and-theme-preset.sql` (`team_image_url`, `theme_preset`)
+- `src/lib/storefront/theme-presets.ts` (NEW) — three presets with token tables
+- `src/lib/storefront/section-types.ts` — variant catalog updated, `ctx.teamImageUrl` + `ctx.themePreset` surfaced
+- `src/components/storefront/sections/Hero.tsx` — gradient/minimal/video deleted, fullscreen `treatment` prop added, three new variants implemented
+- `/admin` — owner UI to upload team image + pick theme preset (TBD: AI auto-pick first, manual override surfaces in /admin if owner wants to override)
 
-Each PR ships verified-live before the next one starts. Same discipline as #21 / #22.
+**🛑 Checkpoint after PR-A merges + Vercel deploys, before PR-B starts:**
+- Snapshot all 3 family tenants' apex pages with new heroes (and theme presets auto-picked / manually set as appropriate)
+- Compare against the three reference URLs at 1280px
+- **Decision rule:**
+  - Hero alone closes ≥ 50% of perceived gap to references → PR-B can be scoped lighter than estimated; about + featured-items don't need to do all the work
+  - Hero closes 30-50% of gap → PR-B at original scope (all about + featured items variants, full prompt re-engineering in PR-C)
+  - Hero closes < 30% → structural problem (theme preset isn't carrying enough of the aesthetic). Iterate theme tokens before PR-B starts. Don't pile on more variants if the foundation isn't holding.
 
-## Decision points for Ryan to confirm before code
+**PR-B · About + FeaturedItems variant additions**
+- `About.tsx` — `founder-portrait` + `interior-shot` implementations
+- `FeaturedItems.tsx` — `horizontal` rebuilt as `horizontal-carousel`, new `category-tiles` implementation
+- Theme preset tokens consumed in both component sets
 
-1. **Hero pruning:** Replace `gradient` and `minimal` (the weak variants), or keep them as fallbacks and only add new?
-2. **`image-dominant` net-new vs. fold into `fullscreen`:** I lean fold-in unless reference URLs argue otherwise.
-3. **`video` variant:** Implement (extra surface area) or remove from catalog (it's currently dead code that AI could pick)?
-4. **About `team_image` prop:** Add a new field on `ctx` / tenant record for `founder-portrait` to source from? Or scope it as a section-level `props.image_url`?
-5. **Featured items `horizontal` replacement:** Is `horizontal-carousel` an upgrade-in-place (rename), or coexist with old `horizontal`?
-6. **Eval pass criteria:** 4 of 5 + 2 of 3 references — too lenient, too strict, or right?
+**PR-C · AI prompt re-engineering + eval expansion**
+- `src/lib/ai/system-prompt.ts` — deterministic ctx → variant rules embedded
+- `src/lib/ai/system-prompt.ts` — theme preset auto-pick rules embedded
+- `scripts/codegen-eval.mjs` + `scripts/ai-routes.json` — eval expansion to 180 evals (9 conditions × 20 prompts)
+- `src/components/storefront/DraftStorefront.tsx` — REMOVE post-hoc promotion logic (AI now picks correctly upfront)
 
-Reference URLs land in a follow-up message. Plan gets updated there with aesthetic direction informed by the references.
+**PR-D · Cross-tenant regeneration + reference-proximity eval**
+- Trigger regeneration of all 3 family tenants
+- Capture before/after screenshots
+- Side-by-side with reference URLs
+- Ryan runs reference proximity eval (manual)
+- Pass → Phase 2 ships verified-live, audit class closes for design quality.
+- Fail → iterate per Track A trigger criteria.
+
+Each PR ships verified-live before the next starts. Same discipline as #21 / #22.
+
+## Open items
+
+- **`interior-shot` source image:** new tenant field `interior_image_url` or section-level `props.image_url`? Lean section-level (fewer fields, more owner control). Lock in PR-A.
+- **`/admin` UI for theme preset:** scope of owner override surface. PR-A includes scaffolding; full /admin UX may slip to a follow-up if PR-A scope balloons.
+- **Kamarasan archetype:** four-archetype expansion deferred to PR-D evidence.
+
+Reference URLs anchored, decisions confirmed, scope settled. Ready for greenlight.
