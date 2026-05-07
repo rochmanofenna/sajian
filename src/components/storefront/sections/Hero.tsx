@@ -58,6 +58,20 @@ function vAlignClass(v?: VAlign): string {
 }
 
 // Theme-preset-aware display font + weight + scale.
+//
+// Font-family cascade order (preserves owner intent from the 017
+// typography settings system):
+//   1. --font-heading / --font-body — owner override via /admin
+//      (set by layout.tsx when tenant.heading_font_family /
+//      body_font_family is non-null)
+//   2. --theme-display / --theme-body — current theme preset's font
+//      (set by layout.tsx based on tenant.theme_preset)
+//   3. --font-display / --font-sans — next/font defaults loaded in
+//      layout (Fraunces / Plus Jakarta Sans)
+//   4. system serif / sans — final fallback
+//
+// Without (1), the 017 typography override silently breaks for any
+// tenant that ever set a heading or body font via /admin.
 function displayStyle(tokens: ThemeTokens, scale: 'xl' | 'lg' | 'md' = 'lg'): React.CSSProperties {
   const weight =
     tokens.typography.display_weight === 'heavy'
@@ -66,14 +80,17 @@ function displayStyle(tokens: ThemeTokens, scale: 'xl' | 'lg' | 'md' = 'lg'): Re
         ? 400
         : 600;
   return {
-    fontFamily: 'var(--theme-display, var(--font-display, serif))',
+    fontFamily: 'var(--font-heading, var(--theme-display, var(--font-display, serif)))',
     fontWeight: weight,
     fontStyle: tokens.typography.display_weight === 'heavy' ? 'italic' : 'normal',
   };
 }
 
 function bodyStyle(): React.CSSProperties {
-  return { fontFamily: 'var(--theme-body, var(--font-sans, system-ui, sans-serif))' };
+  return {
+    fontFamily:
+      'var(--font-body, var(--theme-body, var(--font-sans, system-ui, sans-serif)))',
+  };
 }
 
 // Eyebrow text element. Small_caps (editorial / minimalist) uses the
@@ -106,7 +123,7 @@ function Eyebrow({
       className="text-xs uppercase tracking-[0.28em]"
       style={{
         color: ctx.colors.primary,
-        fontFamily: 'var(--theme-body, var(--font-sans, monospace))',
+        fontFamily: 'var(--font-body, var(--theme-body, var(--font-sans, monospace)))',
         fontFeatureSettings: tokens.typography.eyebrow_style === 'small_caps' ? '"smcp"' : undefined,
       }}
     >
