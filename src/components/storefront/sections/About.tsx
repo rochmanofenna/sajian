@@ -7,6 +7,13 @@
 // (Layer 1.3): py-16 default. The aside_slot wrapper at line ~80 keeps
 // pb-10 -mt-4 as authored — that's a deliberate split-section overlap
 // pattern, not section vertical rhythm.
+//
+// AI-PROVENANCE: renders owner-authored data only. Empty body / timeline
+// MUST suppress the section — never substitute generic prose, invented
+// origin stories, or placeholder timelines. Owner flagged 2026-05-03
+// after a "hadir buat ngasih pengalaman bersantap…" fallback shipped
+// to public storefronts. Owner-approved AI drafts will be gated via the
+// upcoming provenance schema.
 
 import type { SectionComponentProps } from '@/lib/storefront/section-types';
 import {
@@ -70,6 +77,16 @@ function Cta({
 }
 
 export function About({ section, ctx, props }: SectionComponentProps<AboutProps>) {
+  // Suppress when owner hasn't authored any body content. Heading
+  // auto-generates from ctx.name; without a body / timeline the
+  // section would render as a dead "Tentang {name}" with nothing
+  // underneath. Previous fallback prose ("hadir buat ngasih...")
+  // shipped AI-fabricated origin stories — owner flagged 2026-05-03.
+  const hasBody = Boolean(props.body?.trim());
+  const hasTimeline =
+    section.variant === 'story' && Boolean(props.timeline?.length);
+  if (!hasBody && !hasTimeline) return null;
+
   const base = (() => {
     if (section.variant === 'with_image') return <WithImage ctx={ctx} props={props} />;
     if (section.variant === 'story') return <Story ctx={ctx} props={props} />;
@@ -99,10 +116,9 @@ function Simple({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: Abou
         >
           {props.heading ?? `Tentang ${ctx.name}`}
         </h2>
-        <p className="text-sm leading-relaxed opacity-80">
-          {props.body ??
-            `${ctx.name} hadir buat ngasih pengalaman bersantap yang hangat dan jujur. Setiap menu dibuat dengan bahan pilihan.`}
-        </p>
+        {props.body && (
+          <p className="text-sm leading-relaxed opacity-80">{props.body}</p>
+        )}
         <Cta ctx={ctx} props={props} />
       </div>
     </section>
@@ -139,10 +155,9 @@ function WithImage({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: A
       >
         {props.heading ?? `Tentang ${ctx.name}`}
       </h2>
-      <p className="text-sm leading-relaxed opacity-80">
-        {props.body ??
-          `${ctx.name} hadir buat ngasih pengalaman bersantap yang hangat dan jujur. Setiap menu dibuat dengan bahan pilihan.`}
-      </p>
+      {props.body && (
+        <p className="text-sm leading-relaxed opacity-80">{props.body}</p>
+      )}
       <Cta ctx={ctx} props={props} />
     </div>
   );
@@ -157,14 +172,12 @@ function WithImage({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: A
 }
 
 function Story({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: AboutProps }) {
-  const entries: TimelineEntry[] =
-    props.timeline?.length
-      ? props.timeline
-      : [
-          { year: '2021', title: 'Awal', body: `${ctx.name} dimulai dari dapur rumah, satu resep keluarga.` },
-          { year: '2023', title: 'Tumbuh', body: 'Pindah ke gerai pertama; pelanggan tetap jadi teman tiap hari.' },
-          { year: new Date().getFullYear().toString(), title: 'Sekarang', body: 'Online di Sajian supaya kamu bisa pesan dari HP.' },
-        ];
+  // Owner-authored entries only — no fallback timeline. The previous
+  // "2021 Awal / 2023 Tumbuh / Sekarang" fallback shipped a fabricated
+  // company history (specific years, "dapur rumah", "satu resep
+  // keluarga", "gerai pertama") to public storefronts regardless of
+  // whether the restaurant matched that arc.
+  const entries: TimelineEntry[] = props.timeline ?? [];
 
   const align = props.text_align ?? 'left';
 
@@ -178,33 +191,35 @@ function Story({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: About
           {props.heading ?? 'Perjalanan kami'}
         </h2>
         {props.body && <p className="text-sm leading-relaxed opacity-80">{props.body}</p>}
-        <ol
-          className={`space-y-5 border-l ${
-            align === 'right' ? 'pr-5 ml-auto text-right' : 'pl-5'
-          }`}
-          style={{ borderColor: `${ctx.colors.primary}30` }}
-        >
-          {entries.map((e, i) => (
-            <li key={`${e.year}-${i}`} className="relative">
-              <span
-                className="absolute top-1.5 h-2.5 w-2.5 rounded-full"
-                style={{
-                  background: ctx.colors.primary,
-                  left: align === 'right' ? 'auto' : '-21px',
-                  right: align === 'right' ? '-21px' : 'auto',
-                }}
-              />
-              <div
-                className="text-xs uppercase tracking-[0.2em] opacity-60"
-                style={{ fontFamily: 'var(--font-mono, monospace)' }}
-              >
-                {e.year}
-              </div>
-              <div className="text-base font-semibold mt-0.5">{e.title}</div>
-              {e.body && <p className="text-sm opacity-75 mt-1 leading-relaxed">{e.body}</p>}
-            </li>
-          ))}
-        </ol>
+        {entries.length > 0 && (
+          <ol
+            className={`space-y-5 border-l ${
+              align === 'right' ? 'pr-5 ml-auto text-right' : 'pl-5'
+            }`}
+            style={{ borderColor: `${ctx.colors.primary}30` }}
+          >
+            {entries.map((e, i) => (
+              <li key={`${e.year}-${i}`} className="relative">
+                <span
+                  className="absolute top-1.5 h-2.5 w-2.5 rounded-full"
+                  style={{
+                    background: ctx.colors.primary,
+                    left: align === 'right' ? 'auto' : '-21px',
+                    right: align === 'right' ? '-21px' : 'auto',
+                  }}
+                />
+                <div
+                  className="text-xs uppercase tracking-[0.2em] opacity-60"
+                  style={{ fontFamily: 'var(--font-mono, monospace)' }}
+                >
+                  {e.year}
+                </div>
+                <div className="text-base font-semibold mt-0.5">{e.title}</div>
+                {e.body && <p className="text-sm opacity-75 mt-1 leading-relaxed">{e.body}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
         <Cta ctx={ctx} props={props} />
       </div>
     </section>
