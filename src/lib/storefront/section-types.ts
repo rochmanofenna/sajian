@@ -9,10 +9,19 @@ export type { SectionType, StorefrontSection } from '@/lib/onboarding/types';
 // Runtime catalog of variants each section supports. The onboarding chat
 // route serializes this into Claude's system prompt so the AI only ever
 // picks variants that actually render.
+//
+// Phase 2 changes (PR-A):
+//   • hero — DELETE gradient + minimal + video (gradient was the "flat
+//     green block" case; minimal was low-personality; video was dead
+//     code). ADD wordmark-overlay + photo-collage + editorial-quote.
+//   • about — ADD founder-portrait + interior-shot (source from
+//     ctx.teamImageUrl + ctx.interiorImageUrl).
+//   • featured_items — REPLACE horizontal with horizontal-carousel
+//     (rebuilt scroll-snap carousel) + ADD category-tiles.
 export const SECTION_VARIANTS: Record<SectionType, readonly string[]> = {
-  hero: ['gradient', 'minimal', 'split', 'fullscreen', 'editorial', 'video'],
-  about: ['simple', 'with_image', 'story'],
-  featured_items: ['horizontal', 'grid', 'spotlight'],
+  hero: ['split', 'fullscreen', 'editorial', 'wordmark-overlay', 'photo-collage', 'editorial-quote'],
+  about: ['simple', 'with_image', 'story', 'founder-portrait', 'interior-shot'],
+  featured_items: ['category-tiles', 'horizontal-carousel', 'grid', 'spotlight'],
   gallery: ['grid', 'carousel', 'featured'],
   promo: ['banner', 'card', 'countdown', 'floating'],
   contact: ['simple', 'with_map'],
@@ -31,6 +40,15 @@ export interface SectionContext {
   tagline?: string | null;
   logoUrl?: string | null;
   heroImageUrl?: string | null;
+  // Phase 2 image fields — source for founder-portrait + interior-shot
+  // About variants. Null when owner hasn't uploaded.
+  teamImageUrl?: string | null;
+  interiorImageUrl?: string | null;
+  // Phase 2 theme preset — bundles typography pairing + color deployment +
+  // spacing rhythm + photo treatment. Variant components read this and
+  // adjust rendering. Null falls back to 'editorial'. See
+  // src/lib/storefront/theme-presets.ts for token tables.
+  themePreset?: 'editorial' | 'minimalist' | 'playful' | null;
   colors: TenantColors;
   menuCategories: { name: string; items: Array<{ name: string; description?: string; price: number; image_url?: string | null }> }[];
   whatsapp?: string | null;

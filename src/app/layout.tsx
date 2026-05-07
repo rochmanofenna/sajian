@@ -7,10 +7,11 @@
 // Root domain (no tenant) falls back to Sajian-branded marketing defaults.
 
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans, Fraunces, JetBrains_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, Fraunces, JetBrains_Mono, Manrope, DM_Sans } from 'next/font/google';
 import './globals.css';
 import { getTenant, toPublicTenant } from '@/lib/tenant';
 import { TenantProvider } from '@/context/TenantContext';
+import { tokensFor } from '@/lib/storefront/theme-presets';
 
 // Mobile-first viewport. Without this every page renders at the
 // browser's "desktop width" fallback (~980px) on phones and zooms
@@ -44,6 +45,20 @@ const fraunces = Fraunces({
 });
 const jetbrainsMono = JetBrains_Mono({
   variable: '--font-mono',
+  subsets: ['latin'],
+  display: 'swap',
+});
+
+// Phase 2 theme preset fonts. Manrope = minimalist preset display (slightly
+// warmer than Inter, premium register). DM Sans = playful preset body
+// (rounded, friendly, strong Indonesian rendering).
+const manrope = Manrope({
+  variable: '--font-manrope',
+  subsets: ['latin'],
+  display: 'swap',
+});
+const dmSans = DM_Sans({
+  variable: '--font-dm-sans',
   subsets: ['latin'],
   display: 'swap',
 });
@@ -110,12 +125,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     (themeStyle as Record<string, string>)['--font-body'] = `"${bodyFamily}"`;
   }
 
+  // Phase 2 theme preset wiring. tokensFor() returns the token table for
+  // the tenant's preset (defaults to 'editorial'). display_var / body_var
+  // reference the next/font CSS variables loaded above; we point
+  // --theme-display / --theme-body at them so variant components can
+  // consume `var(--theme-display, var(--font-display, serif))` for
+  // cascading fallback (theme preset > legacy display var > generic).
+  // Owner heading_font_family / body_font_family overrides take
+  // precedence by also setting --font-heading / --font-body which
+  // higher-specificity sites can use.
+  const themeTokens = tokensFor(tenant?.theme_preset);
+  (themeStyle as Record<string, string>)['--theme-display'] = `var(${themeTokens.typography.display_var})`;
+  (themeStyle as Record<string, string>)['--theme-body'] = `var(${themeTokens.typography.body_var})`;
+
   return (
     <html
       lang={tenant?.locale ?? 'id-ID'}
-      className={`${jakarta.variable} ${fraunces.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${jakarta.variable} ${fraunces.variable} ${jetbrainsMono.variable} ${manrope.variable} ${dmSans.variable} h-full antialiased`}
       style={themeStyle}
       data-template={template}
+      data-theme-preset={tenant?.theme_preset ?? 'editorial'}
     >
       {googleFontsHref && (
         <head>

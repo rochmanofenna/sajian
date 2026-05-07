@@ -20,27 +20,35 @@ import { processUpload } from '@/lib/onboarding/image-pipeline';
 const MAX_INPUT_BYTES = 8 * 1024 * 1024;
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml']);
 
-type Kind = 'logo' | 'hero';
+type Kind = 'logo' | 'hero' | 'team' | 'interior';
 
 function parseKind(url: URL): Kind | null {
   const kind = url.searchParams.get('kind');
-  if (kind === 'logo' || kind === 'hero') return kind;
+  if (kind === 'logo' || kind === 'hero' || kind === 'team' || kind === 'interior') {
+    return kind;
+  }
   return null;
 }
 
-function columnFor(kind: Kind): 'logo_url' | 'hero_image_url' {
-  return kind === 'logo' ? 'logo_url' : 'hero_image_url';
+function columnFor(kind: Kind): 'logo_url' | 'hero_image_url' | 'team_image_url' | 'interior_image_url' {
+  if (kind === 'logo') return 'logo_url';
+  if (kind === 'hero') return 'hero_image_url';
+  if (kind === 'team') return 'team_image_url';
+  return 'interior_image_url';
 }
 
 function maxEdgeFor(kind: Kind): number {
-  return kind === 'logo' ? 512 : 1600;
+  if (kind === 'logo') return 512;
+  if (kind === 'team') return 1024;
+  // hero + interior — full-bleed backgrounds
+  return 1600;
 }
 
 export async function POST(req: Request) {
   try {
     const { tenant } = await requireOwnerOrThrow();
     const kind = parseKind(new URL(req.url));
-    if (!kind) return badRequest('kind must be logo or hero');
+    if (!kind) return badRequest('kind must be logo, hero, team, or interior');
 
     const form = await req.formData();
     const file = form.get('photo');
@@ -87,7 +95,7 @@ export async function DELETE(req: Request) {
   try {
     const { tenant } = await requireOwnerOrThrow();
     const kind = parseKind(new URL(req.url));
-    if (!kind) return badRequest('kind must be logo or hero');
+    if (!kind) return badRequest('kind must be logo, hero, team, or interior');
 
     const supabase = createServiceClient();
     const col = columnFor(kind);

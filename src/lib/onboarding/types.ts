@@ -71,6 +71,13 @@ export interface TenantDraft {
   colors?: TenantColors;
   logo_url?: string | null;
   hero_image_url?: string | null;
+  // Phase 2 image fields — surface during onboarding chat once the
+  // PR-C asks ship; before that, owner uploads via /admin scaffolding.
+  team_image_url?: string | null;
+  interior_image_url?: string | null;
+  // Phase 2 theme preset. AI auto-picks during onboarding (PR-C);
+  // owner can override via /admin (PR-A scaffolding).
+  theme_preset?: 'editorial' | 'minimalist' | 'playful' | null;
   theme_template?: ThemeTemplate;
   menu_categories?: CategoryDraft[];
   sections?: StorefrontSection[];

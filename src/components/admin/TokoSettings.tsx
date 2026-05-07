@@ -23,7 +23,19 @@ import {
 } from 'lucide-react';
 import type { PublicTenant } from '@/lib/tenant';
 import { THEME_TEMPLATES, type ThemeTemplate } from '@/lib/tenant-types';
+import type { ThemePreset } from '@/lib/storefront/theme-presets';
 import { AdvancedModeToggle } from './AdvancedModeToggle';
+
+// Phase 2 theme presets — barebones one-line descriptions per option.
+// Polish slips per the PR-A scope; this is scaffolding so owners can
+// override the AI auto-pick (which ships in PR-C). When owner picks
+// here, the API auto-flips theme_preset_source to 'owner_chosen'.
+const PRESET_DESCRIPTIONS: Record<ThemePreset, string> = {
+  editorial: 'Hangat & rapih. Cocok buat coffee shop, bakery, modern café.',
+  minimalist: 'Bersih, premium, banyak ruang putih. Cocok buat specialty.',
+  playful: 'Berani & ramah. Cocok buat dessert, casual food, ice cream.',
+};
+const PRESETS: ThemePreset[] = ['editorial', 'minimalist', 'playful'];
 
 const TEMPLATE_DESCRIPTIONS: Record<ThemeTemplate, string> = {
   kedai: 'Warm, editorial. Coffee shops, bakeries, specialty cafés.',
@@ -70,7 +82,10 @@ export function TokoSettings({ tenant }: { tenant: PublicTenant }) {
   const [tagline, setTagline] = useState(tenant.tagline ?? '');
   const [logoUrl, setLogoUrl] = useState(tenant.logo_url);
   const [heroUrl, setHeroUrl] = useState(tenant.hero_image_url ?? null);
+  const [teamUrl, setTeamUrl] = useState(tenant.team_image_url ?? null);
+  const [interiorUrl, setInteriorUrl] = useState(tenant.interior_image_url ?? null);
   const [template, setTemplate] = useState<ThemeTemplate>(tenant.theme_template);
+  const [themePreset, setThemePreset] = useState<ThemePreset | null>(tenant.theme_preset);
   const [colors, setColors] = useState(tenant.colors);
   const [hours, setHours] = useState<HoursMap>(() => normalizeHours(tenant.operating_hours));
   const [field, setField] = useState<string | null>(null);
@@ -120,6 +135,14 @@ export function TokoSettings({ tenant }: { tenant: PublicTenant }) {
     await patch({ theme_template: next }, 'template');
   }
 
+  async function saveThemePreset(next: ThemePreset) {
+    setThemePreset(next);
+    if (next === tenant.theme_preset) return;
+    // Server-side handler auto-flips theme_preset_source to
+    // 'owner_chosen' whenever theme_preset is in the patch body.
+    await patch({ theme_preset: next }, 'theme-preset');
+  }
+
   function editColor(k: keyof typeof colors, value: string) {
     const next = { ...colors, [k]: value };
     setColors(next);
@@ -138,17 +161,32 @@ export function TokoSettings({ tenant }: { tenant: PublicTenant }) {
     patch({ operating_hours: nextHours }, `hours-${day}`).catch(() => {});
   }
 
-  async function uploadImage(kind: 'logo' | 'hero', file: File) {
+  type ImageKind = 'logo' | 'hero' | 'team' | 'interior';
+
+  function setImageState(kind: ImageKind, url: string | null) {
+    if (kind === 'logo') setLogoUrl(url);
+    else if (kind === 'hero') setHeroUrl(url);
+    else if (kind === 'team') setTeamUrl(url);
+    else setInteriorUrl(url);
+  }
+
+  function clearLabelFor(kind: ImageKind): string {
+    if (kind === 'logo') return 'logo';
+    if (kind === 'hero') return 'foto cover';
+    if (kind === 'team') return 'foto tim';
+    return 'foto interior';
+  }
+
+  async function uploadImage(kind: ImageKind, file: File) {
     const fd = new FormData();
     fd.append('photo', file);
-    setField(kind === 'logo' ? 'logo' : 'hero');
+    setField(kind);
     setState('saving');
     try {
       const res = await fetch(`/api/admin/tenant/image?kind=${kind}`, { method: 'POST', body: fd });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? 'Gagal upload');
-      if (kind === 'logo') setLogoUrl(body.url);
-      else setHeroUrl(body.url);
+      setImageState(kind, body.url);
       setState('saved');
       setTimeout(() => setState('idle'), 1500);
     } catch (e) {
@@ -158,9 +196,9 @@ export function TokoSettings({ tenant }: { tenant: PublicTenant }) {
     }
   }
 
-  async function clearImage(kind: 'logo' | 'hero') {
-    if (!confirm(`Hapus ${kind === 'logo' ? 'logo' : 'foto cover'}?`)) return;
-    setField(kind === 'logo' ? 'logo' : 'hero');
+  async function clearImage(kind: ImageKind) {
+    if (!confirm(`Hapus ${clearLabelFor(kind)}?`)) return;
+    setField(kind);
     setState('saving');
     try {
       const res = await fetch(`/api/admin/tenant/image?kind=${kind}`, { method: 'DELETE' });
@@ -168,8 +206,7 @@ export function TokoSettings({ tenant }: { tenant: PublicTenant }) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error ?? 'Gagal hapus');
       }
-      if (kind === 'logo') setLogoUrl(null);
-      else setHeroUrl(null);
+      setImageState(kind, null);
       setState('saved');
       setTimeout(() => setState('idle'), 1500);
     } catch (e) {
@@ -248,6 +285,64 @@ export function TokoSettings({ tenant }: { tenant: PublicTenant }) {
             shape="wide"
             indicator={<SaveChip show={field === 'hero' && (state === 'saved' || state === 'error')} state={state} />}
           />
+          <ImageSlot
+            label="Foto tim / founder"
+            url={teamUrl}
+            busy={field === 'team' && state === 'saving'}
+            accept="image/png,image/jpeg,image/webp"
+            onPick={(f) => uploadImage('team', f)}
+            onClear={() => clearImage('team')}
+            shape="square"
+            indicator={<SaveChip show={field === 'team' && (state === 'saved' || state === 'error')} state={state} />}
+          />
+          <ImageSlot
+            label="Foto interior"
+            url={interiorUrl}
+            busy={field === 'interior' && state === 'saving'}
+            accept="image/png,image/jpeg,image/webp"
+            onPick={(f) => uploadImage('interior', f)}
+            onClear={() => clearImage('interior')}
+            shape="wide"
+            indicator={<SaveChip show={field === 'interior' && (state === 'saved' || state === 'error')} state={state} />}
+          />
+        </div>
+      </section>
+
+      {/* Theme preset (Phase 2 — scaffolding only). AI auto-picks based on
+          tenant signals; owner override here flips theme_preset_source to
+          'owner_chosen' and stops the AI from re-evaluating. */}
+      <section className="space-y-3">
+        <header className="flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold">Tema toko</h3>
+            <p className="text-xs text-zinc-500">
+              Tipografi + warna + foto. Default-nya AI yang pilih.
+            </p>
+          </div>
+          <SaveChip show={field === 'theme-preset' && state !== 'idle'} state={state} />
+        </header>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {PRESETS.map((p) => {
+            const active = p === themePreset;
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => saveThemePreset(p)}
+                className="rounded-xl border text-left p-3 transition"
+                style={{
+                  borderColor: active ? tenant.colors.primary : 'rgba(0,0,0,0.1)',
+                  background: active ? `${tenant.colors.primary}08` : 'white',
+                }}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-sm font-medium capitalize">{p}</span>
+                  {active && <Check className="h-4 w-4" style={{ color: tenant.colors.primary }} />}
+                </div>
+                <p className="text-xs text-zinc-500 leading-snug">{PRESET_DESCRIPTIONS[p]}</p>
+              </button>
+            );
+          })}
         </div>
       </section>
 

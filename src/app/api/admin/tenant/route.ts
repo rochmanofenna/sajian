@@ -54,6 +54,9 @@ const patchSchema = z
     tagline: z.string().max(240).nullable().optional(),
     logo_url: z.string().url().nullable().optional(),
     hero_image_url: z.string().url().nullable().optional(),
+    team_image_url: z.string().url().nullable().optional(),
+    interior_image_url: z.string().url().nullable().optional(),
+    theme_preset: z.enum(['editorial', 'minimalist', 'playful']).nullable().optional(),
     colors: colorsSchema.optional(),
     operating_hours: z.record(z.string(), hoursDaySchema).nullable().optional(),
     theme_template: z.enum(THEME_TEMPLATES as [string, ...string[]]).optional(),
@@ -105,6 +108,15 @@ export async function PATCH(req: Request) {
     // the fields it wants to change.
     if (parsed.data.colors) {
       patch.colors = { ...tenant.colors, ...parsed.data.colors };
+    }
+
+    // Provenance side-effect: when the owner explicitly sets theme_preset
+    // via /admin, flip theme_preset_source to owner_chosen so future AI
+    // preset-rule improvements don't silently re-evaluate it. The AI
+    // auto-pick path (PR-C) writes theme_preset directly with source
+    // staying 'ai_default' — separate write path, separate provenance.
+    if (Object.prototype.hasOwnProperty.call(parsed.data, 'theme_preset')) {
+      patch.theme_preset_source = 'owner_chosen';
     }
 
     const supabase = createServiceClient();

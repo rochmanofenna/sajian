@@ -76,6 +76,15 @@ export interface Tenant {
   owner_name: string | null;
   theme_template: ThemeTemplate;
   hero_image_url: string | null;
+  // Phase 2 image fields. Source for the founder-portrait + interior-shot
+  // About variants. Null suppresses the dependent variant.
+  team_image_url: string | null;
+  interior_image_url: string | null;
+  // Phase 2 theme preset. Null falls back to 'editorial' in code.
+  // theme_preset_source distinguishes ai_default from owner_chosen so
+  // future preset-rule improvements only re-evaluate AI defaults.
+  theme_preset: 'editorial' | 'minimalist' | 'playful' | null;
+  theme_preset_source: 'ai_default' | 'owner_chosen';
   // Typography overrides. Null = template default. Either field
   // accepts a Google Fonts family name; the root layout fetches the
   // CSS link dynamically and exposes them as --font-heading /
@@ -89,9 +98,11 @@ export interface Tenant {
 
 // Strictly the fields safe to ship to the browser. Anything that touches
 // auth/PII (pos_config, contact_email, owner_*) stays server-side only.
+// theme_preset_source is also server-only — tracking provenance is an
+// internal concern, never relevant to render paths.
 export type PublicTenant = Omit<
   Tenant,
-  'pos_config' | 'contact_email' | 'owner_phone' | 'owner_name'
+  'pos_config' | 'contact_email' | 'owner_phone' | 'owner_name' | 'theme_preset_source'
 >;
 
 export function toPublicTenant(t: Tenant): PublicTenant {
@@ -116,6 +127,9 @@ export function toPublicTenant(t: Tenant): PublicTenant {
     is_active: t.is_active,
     theme_template: t.theme_template,
     hero_image_url: t.hero_image_url,
+    team_image_url: t.team_image_url,
+    interior_image_url: t.interior_image_url,
+    theme_preset: t.theme_preset,
     heading_font_family: t.heading_font_family,
     body_font_family: t.body_font_family,
     multi_branch_mode: t.multi_branch_mode,

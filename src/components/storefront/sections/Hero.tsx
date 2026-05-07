@@ -1,15 +1,34 @@
-// Hero section — 5 variants. Icon-only logo + CSS-rendered restaurant name
-// so DALL·E text-garbling never shows up in the brand lockup.
+// Hero section — Phase 2 variant catalog (PR-A).
 //
-// Vertical rhythm (Layer 1.3, 2026-04-27):
-//   py-16              — default top-level section padding
-//   py-24 md:py-32     — Fullscreen variant only (deliberate cinematic statement)
-//   py-12              — reserved for tight sections (do not introduce here)
-// Do not introduce new py-N values without updating the scale in
-// docs/codegen-audit-2026-04-27.md.
+// Variants: split, fullscreen (treatment: standard | cinematic),
+// editorial, wordmark-overlay, photo-collage, editorial-quote.
+//
+// Phase 2 deletes:
+//   • gradient (was the "flat green block" case — owner-flagged)
+//   • minimal (plain, low-personality)
+//   • video (dead code in catalog, never implemented)
+//
+// Existing tenants with stored gradient/minimal/video variant strings
+// fall through the switch to the default branch which picks a sensible
+// variant based on ctx. PR-D regenerates these tenants on the new
+// pipeline so stored variants align with the catalog.
+//
+// Vertical rhythm follows docs/codegen-audit-2026-04-27.md (Layer 1.3):
+//   py-16              — default
+//   py-24 md:py-32     — fullscreen cinematic only
+//
+// Theme preset (ctx.themePreset → tokens) controls type pairing,
+// display weight, eyebrow style, and field color. Variant components
+// receive resolved tokens so they read consistent values without
+// re-resolving per element.
 
 import type { SectionComponentProps } from '@/lib/storefront/section-types';
 import { ctaSizeClass, rowAlignClass, type Align, type CtaSize } from './cta';
+import {
+  tokensFor,
+  fieldBackground,
+  type ThemeTokens,
+} from '@/lib/storefront/theme-presets';
 
 type VAlign = 'top' | 'middle' | 'bottom';
 
@@ -22,10 +41,11 @@ interface HeroProps {
   cta_visible?: boolean;
   content_vertical?: VAlign;
   subhead?: string;
+  // fullscreen: 'standard' = bright photo + simple overlay; 'cinematic' =
+  // larger overlay + bigger type, more atmosphere. Folds the previously-
+  // proposed image-dominant variant into a property knob.
+  treatment?: 'standard' | 'cinematic';
 }
-
-// Local alias kept so the rest of this file reads the same as before.
-const ctaRowAlignClass = rowAlignClass;
 
 function ctaHidden(props: HeroProps): boolean {
   return props.cta_visible === false;
@@ -37,28 +57,76 @@ function vAlignClass(v?: VAlign): string {
   return 'justify-center';
 }
 
-export function Hero({ section, ctx, props }: SectionComponentProps<HeroProps>) {
-  switch (section.variant) {
-    case 'minimal':
-      return <Minimal ctx={ctx} props={props} />;
-    case 'split':
-      return <Split ctx={ctx} props={props} />;
-    case 'fullscreen':
-      return <Fullscreen ctx={ctx} props={props} />;
-    case 'editorial':
-      return <Editorial ctx={ctx} props={props} />;
-    case 'gradient':
-    default:
-      return <Gradient ctx={ctx} props={props} />;
-  }
+// Theme-preset-aware display font + weight + scale.
+function displayStyle(tokens: ThemeTokens, scale: 'xl' | 'lg' | 'md' = 'lg'): React.CSSProperties {
+  const weight =
+    tokens.typography.display_weight === 'heavy'
+      ? 800
+      : tokens.typography.display_weight === 'light'
+        ? 400
+        : 600;
+  return {
+    fontFamily: 'var(--theme-display, var(--font-display, serif))',
+    fontWeight: weight,
+    fontStyle: tokens.typography.display_weight === 'heavy' ? 'italic' : 'normal',
+  };
 }
 
-function Lockup({ ctx, align = 'center' }: { ctx: SectionComponentProps['ctx']; align?: 'center' | 'left' }) {
-  // Below 480px the logo + tenant name overflowed in a single row for
-  // longer brand names ("Sandwicherie Lakeside", etc.) — the row clipped
-  // on the right edge of the hero. Stack vertically on narrow viewports
-  // and reflow to a row at ≥480px. Also drops the name font-size one
-  // step on mobile so very long names don't blow out a single line.
+function bodyStyle(): React.CSSProperties {
+  return { fontFamily: 'var(--theme-body, var(--font-sans, system-ui, sans-serif))' };
+}
+
+// Eyebrow text element. Small_caps (editorial / minimalist) uses the
+// font-feature-settings 'smcp' on a sans face. color_chip (playful)
+// renders as a colored pill background instead.
+function Eyebrow({
+  tokens,
+  ctx,
+  children,
+}: {
+  tokens: ThemeTokens;
+  ctx: SectionComponentProps['ctx'];
+  children: React.ReactNode;
+}) {
+  if (tokens.typography.eyebrow_style === 'color_chip') {
+    return (
+      <span
+        className="inline-block px-3 py-1 rounded-full text-xs font-semibold tracking-wide"
+        style={{
+          background: ctx.colors.primary,
+          color: ctx.colors.background,
+        }}
+      >
+        {children}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="text-xs uppercase tracking-[0.28em]"
+      style={{
+        color: ctx.colors.primary,
+        fontFamily: 'var(--theme-body, var(--font-sans, monospace))',
+        fontFeatureSettings: tokens.typography.eyebrow_style === 'small_caps' ? '"smcp"' : undefined,
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+// Logo + tenant name lockup, used by split / fullscreen variants. The
+// stack-then-row break at 480px and the smaller font on narrow viewports
+// match the existing Phase 1 lockup behavior.
+function Lockup({
+  ctx,
+  tokens,
+  align = 'center',
+}: {
+  ctx: SectionComponentProps['ctx'];
+  tokens: ThemeTokens;
+  align?: 'center' | 'left';
+}) {
   const isCenter = align === 'center';
   return (
     <div
@@ -77,8 +145,8 @@ function Lockup({ ctx, align = 'center' }: { ctx: SectionComponentProps['ctx']; 
         />
       )}
       <span
-        className="text-2xl min-[480px]:text-3xl font-semibold tracking-tight"
-        style={{ fontFamily: 'var(--font-display, serif)' }}
+        className="text-2xl min-[480px]:text-3xl tracking-tight"
+        style={displayStyle(tokens)}
       >
         {ctx.name}
       </span>
@@ -86,78 +154,61 @@ function Lockup({ ctx, align = 'center' }: { ctx: SectionComponentProps['ctx']; 
   );
 }
 
-function Gradient({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: HeroProps }) {
-  const { primary, dark, background } = ctx.colors;
+export function Hero({ section, ctx, props }: SectionComponentProps<HeroProps>) {
+  const tokens = tokensFor(ctx.themePreset);
+  switch (section.variant) {
+    case 'split':
+      return <Split ctx={ctx} props={props} tokens={tokens} />;
+    case 'fullscreen':
+      return <Fullscreen ctx={ctx} props={props} tokens={tokens} />;
+    case 'editorial':
+      return <Editorial ctx={ctx} props={props} tokens={tokens} />;
+    case 'wordmark-overlay':
+      return <WordmarkOverlay ctx={ctx} props={props} tokens={tokens} />;
+    case 'photo-collage':
+      return <PhotoCollage ctx={ctx} props={props} tokens={tokens} />;
+    case 'editorial-quote':
+      return <EditorialQuote ctx={ctx} props={props} tokens={tokens} />;
+    default:
+      // Legacy / unknown variant. Fall back to a sensible choice based on
+      // ctx. PR-C re-engineers AI to never emit unknown variants; until
+      // then this protects existing tenants whose storefront_sections rows
+      // still carry old strings (gradient, minimal, video).
+      if (ctx.heroImageUrl) {
+        return <Fullscreen ctx={ctx} props={{ ...props, treatment: 'standard' }} tokens={tokens} />;
+      }
+      if (ctx.logoUrl || ctx.tagline) {
+        return <Editorial ctx={ctx} props={props} tokens={tokens} />;
+      }
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SPLIT — 2-column desktop with hero image right
+// ---------------------------------------------------------------------------
+function Split({
+  ctx,
+  props,
+  tokens,
+}: {
+  ctx: SectionComponentProps['ctx'];
+  props: HeroProps;
+  tokens: ThemeTokens;
+}) {
+  const { primary } = ctx.colors;
   return (
     <section
-      className="relative py-16 px-6 text-center overflow-hidden"
-      style={{
-        background: `linear-gradient(165deg, ${primary} 0%, ${dark} 120%)`,
-        color: background,
-      }}
+      className="px-6 py-16"
+      style={{ background: fieldBackground(tokens, ctx.colors), color: primary }}
     >
-      {ctx.heroImageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={ctx.heroImageUrl}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-20"
-        />
-      )}
-      <div className="relative z-10 space-y-4">
-        <Lockup ctx={ctx} />
-        {ctx.tagline && <p className="text-base opacity-85 max-w-md mx-auto">{ctx.tagline}</p>}
-        {props.subhead && <p className="text-sm opacity-70 max-w-md mx-auto">{props.subhead}</p>}
-        {!ctaHidden(props) && (
-          <div className={`flex mt-3 ${ctaRowAlignClass(props.cta_align)}`}>
-            <a
-              href={props.cta_href ?? '/menu'}
-              className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size)}`}
-              style={{ background, color: primary }}
-            >
-              {props.cta_label ?? 'Lihat Menu →'}
-            </a>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Minimal({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: HeroProps }) {
-  const { primary, background } = ctx.colors;
-  return (
-    <section className="px-6 py-16 text-center" style={{ background, color: primary }}>
-      <div className="space-y-3">
-        <Lockup ctx={ctx} />
-        {ctx.tagline && <p className="text-sm opacity-70 max-w-sm mx-auto">{ctx.tagline}</p>}
-        {!ctaHidden(props) && (
-          <div className={`flex mt-2 ${ctaRowAlignClass(props.cta_align)}`}>
-            <a
-              href={props.cta_href ?? '/menu'}
-              className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size)}`}
-              style={{ background: primary }}
-            >
-              {props.cta_label ?? 'Lihat Menu'}
-            </a>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Split({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: HeroProps }) {
-  const { primary, background } = ctx.colors;
-  return (
-    <section className="px-6 py-16" style={{ background, color: primary }}>
       <div className="max-w-4xl mx-auto grid gap-6 md:grid-cols-2 items-center">
-        <div className="space-y-4">
-          <Lockup ctx={ctx} align="left" />
+        <div className="space-y-4" style={bodyStyle()}>
+          <Lockup ctx={ctx} tokens={tokens} align="left" />
           {ctx.tagline && <p className="text-base opacity-80">{ctx.tagline}</p>}
           {props.subhead && <p className="text-sm opacity-60">{props.subhead}</p>}
           {!ctaHidden(props) && (
-            <div className={`flex ${ctaRowAlignClass(props.cta_align ?? 'left')}`}>
+            <div className={`flex ${rowAlignClass(props.cta_align ?? 'left')}`}>
               <a
                 href={props.cta_href ?? '/menu'}
                 className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size)}`}
@@ -190,15 +241,33 @@ function Split({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: HeroP
   );
 }
 
-function Fullscreen({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: HeroProps }) {
+// ---------------------------------------------------------------------------
+// FULLSCREEN — full-bleed hero image with overlay text. `treatment`
+// modulates between standard (clearer photo, simpler overlay) and
+// cinematic (heavier overlay, larger type, more atmosphere). Folds the
+// previously-proposed `image-dominant` variant.
+// ---------------------------------------------------------------------------
+function Fullscreen({
+  ctx,
+  props,
+  tokens,
+}: {
+  ctx: SectionComponentProps['ctx'];
+  props: HeroProps;
+  tokens: ThemeTokens;
+}) {
   const { primary, background, dark } = ctx.colors;
+  const cinematic = props.treatment === 'cinematic';
   const ctaBottom = props.cta_vertical === 'bottom';
   const ctaTop = props.cta_vertical === 'top';
   const contentV = props.content_vertical ?? 'middle';
+  const overlayGradient = cinematic
+    ? `linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.75) 100%)`
+    : `linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.55) 100%)`;
   return (
     <section
-      className="relative overflow-hidden px-6 py-24 md:py-32 text-center"
-      style={{ color: background, background: dark, minHeight: '72vh' }}
+      className={`relative overflow-hidden px-6 ${cinematic ? 'py-24 md:py-32' : 'py-16'} text-center`}
+      style={{ color: background, background: dark, minHeight: cinematic ? '78vh' : '60vh' }}
     >
       {ctx.heroImageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -210,30 +279,28 @@ function Fullscreen({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: 
       ) : (
         <div
           className="absolute inset-0"
-          style={{
-            background: `radial-gradient(circle at 30% 30%, ${primary} 0%, ${dark} 75%)`,
-          }}
+          style={{ background: `radial-gradient(circle at 30% 30%, ${primary} 0%, ${dark} 75%)` }}
         />
       )}
-      <div
-        className="absolute inset-0"
-        style={{
-          background: `linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.6) 100%)`,
-        }}
-      />
+      <div className="absolute inset-0" style={{ background: overlayGradient }} />
       <div className={`absolute inset-0 flex flex-col ${vAlignClass(contentV)} px-6`}>
         <div className="relative z-10 max-w-2xl mx-auto space-y-5 w-full">
-          <Lockup ctx={ctx} />
+          <Lockup ctx={ctx} tokens={tokens} />
           {ctx.tagline && (
-            <p className="text-lg opacity-95 max-w-xl mx-auto leading-relaxed">
+            <p
+              className={`${cinematic ? 'text-xl' : 'text-lg'} opacity-95 max-w-xl mx-auto leading-relaxed`}
+              style={bodyStyle()}
+            >
               {ctx.tagline}
             </p>
           )}
           {props.subhead && (
-            <p className="text-sm opacity-80 max-w-lg mx-auto">{props.subhead}</p>
+            <p className="text-sm opacity-80 max-w-lg mx-auto" style={bodyStyle()}>
+              {props.subhead}
+            </p>
           )}
           {!ctaHidden(props) && !ctaBottom && !ctaTop && (
-            <div className={`flex mt-2 ${ctaRowAlignClass(props.cta_align)}`}>
+            <div className={`flex mt-2 ${rowAlignClass(props.cta_align)}`}>
               <a
                 href={props.cta_href ?? '/menu'}
                 className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'lg')}`}
@@ -247,7 +314,7 @@ function Fullscreen({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: 
       </div>
       {!ctaHidden(props) && (ctaBottom || ctaTop) && (
         <div
-          className={`absolute inset-x-0 z-10 flex px-6 ${ctaRowAlignClass(props.cta_align)}`}
+          className={`absolute inset-x-0 z-10 flex px-6 ${rowAlignClass(props.cta_align)}`}
           style={ctaBottom ? { bottom: 32 } : { top: 32 }}
         >
           <a
@@ -263,77 +330,370 @@ function Fullscreen({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: 
   );
 }
 
-function Editorial({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: HeroProps }) {
-  const { primary, background, dark } = ctx.colors;
+// ---------------------------------------------------------------------------
+// EDITORIAL — 12-col grid with large display headline and side image.
+// Graceful degradation: when no heroImageUrl + logo present, the right
+// column shows the logo at large scale instead of an empty placeholder.
+// This case happens disproportionately during early onboarding (logo
+// uploaded but no menu photos yet) — the variant must read intentional,
+// not unfinished.
+// ---------------------------------------------------------------------------
+function Editorial({
+  ctx,
+  props,
+  tokens,
+}: {
+  ctx: SectionComponentProps['ctx'];
+  props: HeroProps;
+  tokens: ThemeTokens;
+}) {
+  const { primary, dark } = ctx.colors;
+  const hasImage = Boolean(ctx.heroImageUrl);
+  const hasLogo = Boolean(ctx.logoUrl);
   return (
-    <section className="px-6 py-16" style={{ background, color: dark }}>
+    <section
+      className="px-6 py-16"
+      style={{ background: fieldBackground(tokens, ctx.colors), color: dark }}
+    >
       <div className="max-w-4xl mx-auto">
         <div className="grid gap-10 md:grid-cols-12 items-end">
           <div className="md:col-span-7 space-y-5">
-            <div
-              className="text-xs uppercase tracking-[0.28em]"
-              style={{ color: primary, fontFamily: 'var(--font-mono, monospace)' }}
-            >
+            <Eyebrow tokens={tokens} ctx={ctx}>
               Est. {new Date().getFullYear()} · Sajian
-            </div>
+            </Eyebrow>
             <h1
-              className="text-5xl md:text-6xl font-semibold leading-[1.02] tracking-tight"
-              style={{ fontFamily: 'var(--font-display, serif)' }}
+              className="text-5xl md:text-6xl leading-[1.02] tracking-tight"
+              style={displayStyle(tokens, 'xl')}
             >
               {ctx.name}
             </h1>
             {ctx.tagline && (
-              <p className="text-base opacity-75 max-w-md leading-relaxed">
+              <p className="text-base opacity-75 max-w-md leading-relaxed" style={bodyStyle()}>
                 {ctx.tagline}
               </p>
             )}
-            <div
-              className={`flex items-center gap-4 ${ctaRowAlignClass(
-                props.cta_align ?? 'left',
-              )}`}
-            >
+            <div className={`flex items-center gap-4 ${rowAlignClass(props.cta_align ?? 'left')}`}>
               {!ctaHidden(props) && (
                 <a
                   href={props.cta_href ?? '/menu'}
-                  className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(
-                    props.cta_size,
-                  )}`}
+                  className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size)}`}
                   style={{ background: primary }}
                 >
                   {props.cta_label ?? 'Lihat Menu'}
                 </a>
               )}
-              {ctx.logoUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={ctx.logoUrl}
-                  alt=""
-                  className="h-10 w-10 rounded-xl object-cover"
-                  style={{ border: `1px solid ${primary}30` }}
-                />
-              )}
             </div>
           </div>
           <div className="md:col-span-5">
-            <div
-              className="aspect-[3/4] rounded-xl overflow-hidden"
-              style={{ background: `${primary}14`, border: `1px solid ${primary}22` }}
-            >
-              {ctx.heroImageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
+            {hasImage ? (
+              <div
+                className="aspect-[3/4] rounded-xl overflow-hidden"
+                style={{ background: `${primary}14`, border: `1px solid ${primary}22` }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={ctx.heroImageUrl}
+                  src={ctx.heroImageUrl!}
                   alt=""
                   className="h-full w-full object-cover"
                 />
-              ) : (
-                <div className="h-full w-full flex items-center justify-center opacity-40 text-xs uppercase tracking-wider">
-                  Foto hero
-                </div>
-              )}
-            </div>
+              </div>
+            ) : hasLogo ? (
+              // Graceful degradation: logo as focal point. The aspect-[3/4]
+              // proportions of the image case become a centered logo plate
+              // tinted with the brand primary. Reads as deliberate, not
+              // missing-content.
+              <div
+                className="aspect-[3/4] rounded-xl overflow-hidden flex items-center justify-center"
+                style={{
+                  background: `${primary}10`,
+                  border: `1px solid ${primary}22`,
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={ctx.logoUrl!}
+                  alt=""
+                  className="w-3/5 max-w-[200px] aspect-square rounded-2xl object-cover"
+                  style={{ boxShadow: `0 8px 32px -12px ${primary}55` }}
+                />
+              </div>
+            ) : (
+              <div
+                className="aspect-[3/4] rounded-xl"
+                style={{ background: `${primary}10`, border: `1px solid ${primary}22` }}
+              />
+            )}
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// WORDMARK-OVERLAY — full-bleed heroImageUrl with restaurant name as
+// oversized typographic display. The wordmark IS the brand mark in this
+// variant; if a logo also exists it renders as a small corner mark for
+// brand consistency without competing with the wordmark.
+//
+// Best-fit for short brand names (≤3 words AND ≤18 chars). Long names
+// scale down responsively but the visual idea works best on short names
+// — the AI selection rules (PR-C) gate this variant on name length so
+// it only fires for the right shape.
+// ---------------------------------------------------------------------------
+function WordmarkOverlay({
+  ctx,
+  props,
+  tokens,
+}: {
+  ctx: SectionComponentProps['ctx'];
+  props: HeroProps;
+  tokens: ThemeTokens;
+}) {
+  const { primary, background, dark } = ctx.colors;
+  const nameWordCount = ctx.name.trim().split(/\s+/).length;
+  const isShort = nameWordCount <= 3 && ctx.name.length <= 18;
+  // Type scale shrinks for longer names so they don't blow out a single
+  // line. Short names get the full cinematic display treatment.
+  const sizeClass = isShort
+    ? 'text-6xl sm:text-7xl md:text-8xl lg:text-9xl'
+    : 'text-4xl sm:text-5xl md:text-6xl';
+  return (
+    <section
+      className="relative overflow-hidden px-6 py-24 md:py-32"
+      style={{ color: background, background: dark, minHeight: '78vh' }}
+    >
+      {ctx.heroImageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={ctx.heroImageUrl}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <div
+          className="absolute inset-0"
+          style={{ background: `linear-gradient(150deg, ${primary} 0%, ${dark} 110%)` }}
+        />
+      )}
+      <div
+        className="absolute inset-0"
+        style={{ background: `linear-gradient(180deg, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.55) 100%)` }}
+      />
+      {/* Logo as small corner mark — top-left for asymmetry; doesn't
+          compete with the centered wordmark below. */}
+      {ctx.logoUrl && (
+        <div className="absolute top-6 left-6 z-10">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={ctx.logoUrl}
+            alt=""
+            className="h-12 w-12 rounded-xl object-cover ring-1 ring-white/40"
+          />
+        </div>
+      )}
+      <div className="absolute inset-0 flex flex-col justify-center items-center px-6 text-center">
+        <div className="relative z-10 max-w-4xl space-y-5">
+          <h1
+            className={`${sizeClass} leading-[0.95] tracking-tight`}
+            style={displayStyle(tokens, 'xl')}
+          >
+            {ctx.name}
+          </h1>
+          {ctx.tagline && (
+            <p
+              className="text-base md:text-lg opacity-90 max-w-xl mx-auto leading-relaxed"
+              style={bodyStyle()}
+            >
+              {ctx.tagline}
+            </p>
+          )}
+        </div>
+      </div>
+      {!ctaHidden(props) && (
+        <div className={`absolute inset-x-0 z-10 flex px-6 ${rowAlignClass(props.cta_align ?? 'center')}`} style={{ bottom: 36 }}>
+          <a
+            href={props.cta_href ?? '/menu'}
+            className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'lg')}`}
+            style={{ background, color: primary }}
+          >
+            {props.cta_label ?? 'Lihat Menu →'}
+          </a>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// PHOTO-COLLAGE — asymmetric mosaic of 3-5 menu item photos with the
+// restaurant name + tagline in a colored card overlay. Selected when no
+// heroImageUrl exists but the menu has enough item photography to carry
+// the section visually (Sandwicherie case: 178 of 265 items have photos).
+//
+// Falls back to a simpler grid if there aren't enough photos.
+// ---------------------------------------------------------------------------
+function PhotoCollage({
+  ctx,
+  props,
+  tokens,
+}: {
+  ctx: SectionComponentProps['ctx'];
+  props: HeroProps;
+  tokens: ThemeTokens;
+}) {
+  const { primary, background, dark } = ctx.colors;
+  // Source up to 5 photos from menu items, prioritizing items with images.
+  const photos = ctx.menuCategories
+    .flatMap((c) => c.items)
+    .map((i) => i.image_url)
+    .filter((u): u is string => Boolean(u))
+    .slice(0, 5);
+
+  if (photos.length === 0) {
+    // No photos — degrade to a fullscreen with no image (gradient bg).
+    return <Fullscreen ctx={ctx} props={props} tokens={tokens} />;
+  }
+
+  // Asymmetric layout: large left, smaller right stack. Visual weight on
+  // the left preserves a clear focal area for the name/tagline card.
+  const [hero, ...rest] = photos;
+  return (
+    <section
+      className="relative px-4 py-12 md:py-16"
+      style={{ background: fieldBackground(tokens, ctx.colors), color: dark }}
+    >
+      <div className="max-w-6xl mx-auto">
+        <div className="relative grid grid-cols-1 md:grid-cols-2 gap-3" style={{ minHeight: 480 }}>
+          <div
+            className="aspect-[4/5] md:aspect-auto md:h-full rounded-2xl overflow-hidden"
+            style={{ background: `${primary}14` }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={hero} alt="" className="h-full w-full object-cover" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {rest.slice(0, 4).map((src, i) => (
+              <div
+                key={`${src}-${i}`}
+                className="aspect-square rounded-2xl overflow-hidden"
+                style={{ background: `${primary}10` }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt="" className="h-full w-full object-cover" />
+              </div>
+            ))}
+            {/* If fewer than 4 secondary photos, fill with brand-tinted
+                placeholders to keep the grid visually balanced. */}
+            {rest.length < 4 &&
+              Array.from({ length: 4 - rest.length }).map((_, i) => (
+                <div
+                  key={`fill-${i}`}
+                  className="aspect-square rounded-2xl"
+                  style={{ background: `${primary}0c` }}
+                />
+              ))}
+          </div>
+
+          {/* Name + tagline card overlapping bottom-left. */}
+          <div
+            className="absolute left-2 md:left-4 bottom-2 md:bottom-4 max-w-sm rounded-2xl p-5 shadow-xl"
+            style={{ background, color: dark }}
+          >
+            <Eyebrow tokens={tokens} ctx={ctx}>
+              {ctx.menuCategories[0]?.name ?? 'Menu'}
+            </Eyebrow>
+            <h1
+              className="text-2xl md:text-3xl mt-2 leading-tight tracking-tight"
+              style={displayStyle(tokens)}
+            >
+              {ctx.name}
+            </h1>
+            {ctx.tagline && (
+              <p className="mt-2 text-sm opacity-80 leading-relaxed" style={bodyStyle()}>
+                {ctx.tagline}
+              </p>
+            )}
+            {!ctaHidden(props) && (
+              <div className="mt-3">
+                <a
+                  href={props.cta_href ?? '/menu'}
+                  className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size ?? 'sm')}`}
+                  style={{ background: primary }}
+                >
+                  {props.cta_label ?? 'Lihat Menu →'}
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// EDITORIAL-QUOTE — refinement of editorial. Pull-quote tagline rendered
+// as oversized italic display, eyebrow text + restaurant name in a
+// smaller register, optional small image. For tenants with a strong
+// narrative tagline.
+// ---------------------------------------------------------------------------
+function EditorialQuote({
+  ctx,
+  props,
+  tokens,
+}: {
+  ctx: SectionComponentProps['ctx'];
+  props: HeroProps;
+  tokens: ThemeTokens;
+}) {
+  const { primary, dark } = ctx.colors;
+  const tagline = ctx.tagline?.trim();
+  // Tagline carries the visual weight here. Without one, fall back to
+  // editorial which leads with the name.
+  if (!tagline) {
+    return <Editorial ctx={ctx} props={props} tokens={tokens} />;
+  }
+  return (
+    <section
+      className="px-6 py-20 md:py-28"
+      style={{ background: fieldBackground(tokens, ctx.colors), color: dark }}
+    >
+      <div className="max-w-3xl mx-auto text-center space-y-8">
+        <Eyebrow tokens={tokens} ctx={ctx}>
+          {ctx.name}
+        </Eyebrow>
+        <blockquote
+          className="text-3xl md:text-5xl leading-[1.15] tracking-tight"
+          style={{
+            ...displayStyle(tokens, 'xl'),
+            fontStyle: 'italic',
+          }}
+        >
+          &ldquo;{tagline}&rdquo;
+        </blockquote>
+        {(ctx.heroImageUrl || ctx.logoUrl) && (
+          <div className="flex items-center justify-center pt-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={(ctx.heroImageUrl ?? ctx.logoUrl)!}
+              alt=""
+              className="h-16 w-16 md:h-20 md:w-20 rounded-2xl object-cover"
+              style={{ boxShadow: `0 8px 32px -12px ${primary}44` }}
+            />
+          </div>
+        )}
+        {!ctaHidden(props) && (
+          <div className={`flex pt-2 ${rowAlignClass(props.cta_align ?? 'center')}`}>
+            <a
+              href={props.cta_href ?? '/menu'}
+              className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size)}`}
+              style={{ background: primary }}
+            >
+              {props.cta_label ?? 'Lihat Menu'}
+            </a>
+          </div>
+        )}
       </div>
     </section>
   );
