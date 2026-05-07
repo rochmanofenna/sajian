@@ -8,12 +8,23 @@
 
 ## Decisions confirmed
 
+**Round 1 (2026-05-07):**
+
 1. **Hero pruning** — DELETE `gradient` + `minimal` from catalog. No weak fallbacks. Empty-ctx case suppresses hero entirely (let about lead).
 2. **`image-dominant`** — FOLD into `fullscreen` with `treatment: 'standard' | 'cinematic'` prop. Two redundant variants would confuse AI selection.
 3. **`video`** — REMOVE from catalog. Dead code; no orphan variants.
 4. **`team_image`** — TENANT-LEVEL field on ctx (`tenants.team_image_url` + surfaced as `ctx.teamImageUrl`). One source of truth, owner uploads once, reused across any people-y section.
 5. **`horizontal-carousel`** — REPLACE existing `horizontal` in-place. Rename in catalog. Don't coexist.
 6. **Eval reference proximity** — TIGHTEN to 3/3 hit "same quality bracket" OR "borderline." Zero "fall short." A complete archetype failure cannot pass.
+
+**Round 2 (2026-05-07, after Ryan's plan-diff review):**
+
+7. **`interior_image_url`** — TENANT-LEVEL field on ctx, parallel to `team_image_url`. Same one-source-of-truth reasoning. Migration 024 adds both fields plus `theme_preset` plus `theme_preset_source`.
+8. **`theme_preset_source` provenance column** — distinguishes `ai_default` from `owner_chosen` so future preset-rule improvements only re-evaluate AI-default tenants. Same architectural family as the deferred provenance system; adding now avoids retrofitting later. Two-state enum (no `ai_drafted_pending` — theme preset has no draft-then-approve state).
+9. **`wordmark-overlay` trigger fix** — keys on restaurant name length (≤ 3 words AND ≤ 18 chars), not tagline length. The variant treats the NAME as oversized typographic display; long names break the aesthetic.
+10. **`editorial` graceful degradation** — when `no heroImageUrl + logo` triggers editorial, the variant must adapt (logo as right-column focal point, no empty image placeholder). Implemented in PR-A's `Editorial` component, not punted to a separate variant.
+11. **Theme preset auto-pick is conservative + multi-signal** — fires `minimalist` or `playful` only when ≥ 2 positive signals align (owner_language + brand_color HSL combo + menu_signal + tagline_tone). Default fallback is `editorial`. Never default to `playful` on uncertainty — wrong-fit playful reads worse than house-default.
+12. **Chat onboarding asks bundled into PR-C** — system prompt is already being touched for variant selection rules; chat asks for `team_image_url` + `interior_image_url` ride alongside in the same review pass, gated so existing tenants aren't re-prompted post-onboarding.
 
 ## Out of scope (deferred, do not add to this PR or any Phase 2 implementation PR)
 
@@ -121,15 +132,21 @@ Owner can override via `/admin` after launch.
 **Schema additions (small migration in PR-A, separate from the deferred provenance migration):**
 
 ```sql
--- migration 024-team-image-and-theme-preset.sql
+-- migration 024-tenant-presentation-fields.sql
 ALTER TABLE public.tenants
   ADD COLUMN IF NOT EXISTS team_image_url TEXT NULL,
+  ADD COLUMN IF NOT EXISTS interior_image_url TEXT NULL,
   ADD COLUMN IF NOT EXISTS theme_preset TEXT NULL CHECK (
     theme_preset IS NULL OR theme_preset IN ('editorial','minimalist','playful')
+  ),
+  ADD COLUMN IF NOT EXISTS theme_preset_source TEXT NOT NULL DEFAULT 'ai_default' CHECK (
+    theme_preset_source IN ('ai_default','owner_chosen')
   );
 ```
 
-Surfaced as `ctx.teamImageUrl` and `ctx.themePreset` in `src/lib/storefront/section-types.ts`.
+Surfaced as `ctx.teamImageUrl`, `ctx.interiorImageUrl`, `ctx.themePreset` in `src/lib/storefront/section-types.ts`. `theme_preset_source` is internal — never reaches `ctx`.
+
+**Why `theme_preset_source`:** Distinguishes AI auto-picks from owner explicit choices. When preset rules improve in a future iteration, only `ai_default` rows get re-evaluated; `owner_chosen` rows are respected as deliberate overrides. Same architectural family as the deferred provenance system — adding it here avoids retrofitting later. Two-state enum (not four) because there's no AI-drafted-pending-approval state for theme preset; AI just picks and ships, owner can override.
 
 ## C. Variant catalog — final shape
 
@@ -155,7 +172,7 @@ Surfaced as `ctx.teamImageUrl` and `ctx.themePreset` in `src/lib/storefront/sect
 | `with_image` | KEEP | Body + heading + side image (heroImageUrl) |
 | `story` | KEEP | Timeline (timeline fallback already removed in #22) |
 | `founder-portrait` | NEW | Vertical image (sourced from `ctx.teamImageUrl`) + caption + body in adjacent column |
-| `interior-shot` | NEW | Wide interior shot full-bleed top, text in colored card overlapping bottom edge |
+| `interior-shot` | NEW | Wide interior shot full-bleed top (sourced from `ctx.interiorImageUrl`), text in colored card overlapping bottom edge |
 
 ### Featured items — 4 variants after Phase 2 (was 3, +1 net via rename)
 
@@ -185,18 +202,26 @@ featured_items: ['category-tiles', 'horizontal-carousel', 'grid', 'spotlight'],
 
 **Re-engineered approach:** Deterministic rules embedded in the system prompt (`src/lib/ai/system-prompt.ts`). AI pattern-matches ctx → variant. DraftStorefront promotion logic gets removed in PR-C once AI selection is reliable.
 
-**Hero rules (ctx → variant):**
+**Hero rules (ctx → variant) — ordered, first match wins:**
 
 ```
-heroImageUrl + tagline (>= 8 words)              → wordmark-overlay
-heroImageUrl + tagline (short or absent)         → fullscreen treatment=cinematic
-heroImageUrl + logo                              → fullscreen treatment=standard (logo as overlay)
-no heroImageUrl + many menu photos (>= 6)        → photo-collage
-no heroImageUrl + logo + tagline                 → editorial-quote
-no heroImageUrl + logo + no tagline              → editorial
-no heroImageUrl + no logo + tagline              → split (placeholder image slot)
-no heroImageUrl + no logo + no tagline           → SUPPRESS (let about lead)
+heroImageUrl + logo (any name length)                       → fullscreen treatment=standard (logo as overlay)
+heroImageUrl + no logo + name_short (≤3 words AND ≤18 chars) → wordmark-overlay
+heroImageUrl + no logo + name_long                          → fullscreen treatment=cinematic
+no heroImageUrl + many menu photos (≥6 items with image)    → photo-collage
+no heroImageUrl + logo + tagline                            → editorial-quote
+no heroImageUrl + logo + no tagline                         → editorial (logo-focal, see "Editorial graceful degradation" below)
+no heroImageUrl + no logo + tagline                         → split (placeholder image slot)
+no heroImageUrl + no logo + no tagline                      → SUPPRESS (let about lead)
 ```
+
+`name_short` keys on the restaurant name itself, not the tagline. Rationale: `wordmark-overlay` treats the NAME as oversized typographic display — long names like "Kamarasan Soulfood Nusantara" wrap awkwardly and break the wordmark aesthetic. The variant fires only for short-brand-name + image combos where the typographic treatment shines.
+
+When logo + heroImageUrl both exist, fullscreen-with-logo wins over wordmark-overlay because the logo IS the brand mark and doesn't need a typographic substitute.
+
+**Editorial graceful degradation (logo-only, no heroImageUrl):**
+
+The standard `editorial` variant has a side image slot. When `no heroImageUrl + logo + no tagline` fires this variant, the implementation MUST detect the no-image state and adapt the layout: large logo becomes the visual focal point in the right column (replacing the image slot), with editorial type treatment on the name + eyebrow text in the left column. No empty placeholder rectangles. This case happens disproportionately during early onboarding when the owner has uploaded a logo but no menu photos yet — the variant must read intentional, not unfinished. PR-A implements this graceful degradation in `Editorial` component.
 
 **About rules (ctx → variant):**
 
@@ -220,16 +245,40 @@ menu_categories.length any + low photo coverage (<50%)   → grid
 single category, <= 6 items                              → spotlight
 ```
 
-**Theme preset auto-pick rules (ctx → preset):**
+**Theme preset auto-pick rules — conservative, multi-signal, default-resistant:**
 
-```
-tenant signals "specialty coffee" / "third-wave"          → minimalist
-tenant signals "casual cafe" / "bakery" / "modern coffee" → editorial
-tenant signals "playful" / "dessert" / "casual food"      → playful
-default (no signal)                                       → editorial
-```
+Default preset is `editorial` for every tenant unless multiple high-confidence signals align toward `minimalist` or `playful`. Better to under-fire the distinctive presets and look safe-default than over-fire and look wrong-fit.
 
-(Signals come from menu category names + tenant tagline + onboarding chat answers. Specifics locked in PR-C.)
+**Signal sources** (combined into a per-preset confidence score):
+
+- **owner_language** — phrases the owner used during onboarding chat (extracted via the chat transcript stored in `onboarding_drafts`)
+- **brand_color** — primary tenant color analyzed for hue family (warm/cool/neutral) + saturation + lightness (HSL)
+- **menu_signal** — derived from menu category names (e.g. "coffee" / "specialty" / "dessert" / "bakery" / "warung")
+- **tagline_tone** — short/concise/editorial vs. playful punctuation/exclamations vs. neutral
+
+**Fire `minimalist` only when ≥ 2 positive signals:**
+
+- owner_language matches `{specialty, single-origin, third-wave, premium, refined, minimalist}`
+- brand_color is restrained (≤ 2 dominant colors, low saturation OR very high contrast b/w with one accent)
+- menu_signal indicates specialty coffee (categories like "Single Origin," "Filter," "V60," "Specialty Coffee")
+- tagline_tone is concise (≤ 6 words) with editorial register
+
+**Fire `playful` only when ≥ 2 positive signals:**
+
+- owner_language matches `{playful, fun, colorful, cute, casual, vibrant, friendly, kekinian}`
+- brand_color is in warm hue family (yellow / orange / pink / red / coral) WITH saturation > 60% AND lightness > 50% (the combination matters — a dark high-sat warm color reads "premium," not "playful")
+- menu_signal indicates dessert / bakery / ice cream / casual food (categories like "Donut," "Pastry," "Es Krim," "Cake")
+- tagline_tone uses playful language ("yummy," "fun," "delicious," exclamation marks, emoji)
+
+**`editorial` is the default fallback:**
+
+- All cases not meeting the ≥ 2 signals threshold for minimalist or playful → `editorial`
+- This includes ambiguous cases where signals split between presets
+- `editorial` is the closest preset to current Sajian house style (lowest-risk fallback)
+
+**Never default to `playful` when uncertain.** Applying playful to a wrong-fit tenant (e.g. a serious specialty coffee shop, or a traditional warung) reads worse than house-style default. Editorial is the safe default; minimalist and playful must earn it.
+
+Specifics — exact phrase lists, HSL boundary numbers, signal extraction from chat transcript — locked in PR-C alongside the rest of the prompt re-engineering.
 
 ## E. Eval coverage — locked criteria
 
@@ -290,11 +339,18 @@ This plan PR (#23) → Ryan greenlight → implementation:
 - `FeaturedItems.tsx` — `horizontal` rebuilt as `horizontal-carousel`, new `category-tiles` implementation
 - Theme preset tokens consumed in both component sets
 
-**PR-C · AI prompt re-engineering + eval expansion**
+**PR-C · AI prompt re-engineering + eval expansion + chat onboarding asks**
 - `src/lib/ai/system-prompt.ts` — deterministic ctx → variant rules embedded
-- `src/lib/ai/system-prompt.ts` — theme preset auto-pick rules embedded
+- `src/lib/ai/system-prompt.ts` — theme preset auto-pick rules embedded (conservative multi-signal version per section D)
+- `src/lib/ai/system-prompt.ts` — exact phrase lists for `owner_language` signal extraction; HSL boundary numbers for brand_color signal; menu category keyword maps for menu_signal
 - `scripts/codegen-eval.mjs` + `scripts/ai-routes.json` — eval expansion to 180 evals (9 conditions × 20 prompts)
 - `src/components/storefront/DraftStorefront.tsx` — REMOVE post-hoc promotion logic (AI now picks correctly upfront)
+- **`src/app/api/ai/chat/route.ts`** — add chat onboarding asks for the new tenant fields populated by migration 024:
+  - Ask for team/founder photo after the about-section content gets captured ("Punya foto kamu / tim / founder yang bisa kita pajang? Pengunjung suka liat siapa di balik tempatnya.")
+  - Ask for interior shot after basic identity is captured ("Punya foto interior toko? Mau aku tampilin di halaman tentang.")
+  - Both gated: only ask if the tenant field is currently NULL AND the tenant is in initial onboarding OR has just launched. Existing post-onboarding tenants are not re-prompted on subsequent /admin chat sessions. Gate logic lives alongside other onboarding-step gates in the chat handler.
+
+Why bundled here, not deferred: migration 024 adds `team_image_url` + `interior_image_url`, which `founder-portrait` and `interior-shot` variants depend on. Without chat asks to populate these fields, the new variants are dormant features waiting on a future /admin UX. PR-C is already touching the system prompt for variant selection rules — the chat asks are the same surface area, same review pass.
 
 **PR-D · Cross-tenant regeneration + reference-proximity eval**
 - Trigger regeneration of all 3 family tenants
@@ -308,8 +364,17 @@ Each PR ships verified-live before the next starts. Same discipline as #21 / #22
 
 ## Open items
 
-- **`interior-shot` source image:** new tenant field `interior_image_url` or section-level `props.image_url`? Lean section-level (fewer fields, more owner control). Lock in PR-A.
-- **`/admin` UI for theme preset:** scope of owner override surface. PR-A includes scaffolding; full /admin UX may slip to a follow-up if PR-A scope balloons.
-- **Kamarasan archetype:** four-archetype expansion deferred to PR-D evidence.
+- **`/admin` UI scope for theme preset and tenant image fields:** scaffolding-only in PR-A — barebones dropdown writing to `tenant.theme_preset` (flips `theme_preset_source` to `owner_chosen`); upload affordances for `team_image_url` + `interior_image_url`. One-line description per option, no preview, no comparison view. Polish slips to whenever it earns its place. Don't let scope expand here.
+- **Kamarasan archetype:** four-archetype expansion deferred to PR-D evidence. If `editorial` or `minimalist` applied to Kamarasan looks credible after regeneration, no fourth preset needed. If both look wrong, that's evidence-based scope expansion in a follow-up PR after Phase 2 ships verified-live.
+- **Cultural-fit check before verified-live:** not a formal eval criterion; Ryan's family is the eval. Hold as a check before Phase 2 marks verified-live: show the regenerated tenant outputs to family, ask "does this feel like a real Indonesian [coffee shop / sandwich place / soulfood restaurant]?" If they say "feels too American" or "too cold," that's signal to dial back Western reference proximity and pull warmer Indonesian aesthetic cues through tenant data (color palette adjustments, copy register, food-culture motifs). The 3 Western references set the QUALITY BAR; cultural credibility is a separate judgment.
 
-Reference URLs anchored, decisions confirmed, scope settled. Ready for greenlight.
+**Resolved (do not re-litigate):**
+
+- ~~`interior-shot` source image~~ — tenant-level field `interior_image_url`, parallel to `team_image_url` (decision #7).
+- ~~Theme preset provenance~~ — `theme_preset_source` enum on migration (decision #8).
+- ~~`wordmark-overlay` trigger condition~~ — keys on name length, not tagline length (decision #9).
+- ~~`editorial` logo-only edge case~~ — graceful degradation in the variant component (decision #10).
+- ~~`playful` preset over-fire risk~~ — conservative multi-signal rule, default to `editorial` on uncertainty (decision #11).
+- ~~Migration field population~~ — chat onboarding asks bundled into PR-C (decision #12).
+
+Reference URLs anchored, decisions confirmed, edge cases addressed, scope settled. Ready for greenlight.
