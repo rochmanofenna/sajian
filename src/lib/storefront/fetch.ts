@@ -100,6 +100,9 @@ export function buildSectionContextFromDraft(
     })),
     whatsapp: tenant.support_whatsapp ?? null,
     address: draft.location ?? null,
+    teamImageUrl: draft.team_image_url ?? tenant.team_image_url ?? null,
+    interiorImageUrl: draft.interior_image_url ?? tenant.interior_image_url ?? null,
+    themePreset: draft.theme_preset ?? tenant.theme_preset ?? null,
   };
 }
 
@@ -141,6 +144,9 @@ export async function buildSectionContext(
     tagline: tenant.tagline ?? null,
     logoUrl: tenant.logo_url ?? null,
     heroImageUrl: tenant.hero_image_url ?? null,
+    teamImageUrl: tenant.team_image_url ?? null,
+    interiorImageUrl: tenant.interior_image_url ?? null,
+    themePreset: tenant.theme_preset ?? null,
     colors: tenant.colors,
     menuCategories: Array.from(byCat.values()),
     whatsapp: tenant.support_whatsapp ?? null,
