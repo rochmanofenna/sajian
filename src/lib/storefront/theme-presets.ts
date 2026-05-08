@@ -114,7 +114,11 @@ export const THEME_TOKENS: Record<ThemePreset, ThemeTokens> = {
       body_var: '--font-sans',
       eyebrow_style: 'small_caps',
       scale: 'tight',
-      display_weight: 'light',
+      // Was 'light' (font-weight 400). Bumped to 'medium' (font-weight 600)
+      // 2026-05-08 after PR-A checkpoint surfaced that thin display weight
+      // gets visually swallowed by photo-overlay scenarios. Blue Bottle's
+      // typography is restrained but confident — not delicate.
+      display_weight: 'medium',
     },
     color: {
       palette_density: 'restrained',
