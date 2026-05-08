@@ -41,6 +41,12 @@ interface HeroProps {
   cta_visible?: boolean;
   content_vertical?: VAlign;
   subhead?: string;
+  // Editorial / fullscreen eyebrow text (small caps, tracking-widest).
+  // Replaces the previous auto-generated "Est. YYYY · Sajian" which
+  // leaked Sajian platform branding into customer storefronts and was
+  // ignored when the tenant had its own register. Set per-tenant via
+  // section props.
+  eyebrow_text?: string;
   // fullscreen: 'standard' = bright photo + simple overlay; 'cinematic' =
   // larger overlay + bigger type, more atmosphere. Folds the previously-
   // proposed image-dominant variant into a property knob.
@@ -278,13 +284,33 @@ function Fullscreen({
   const ctaBottom = props.cta_vertical === 'bottom';
   const ctaTop = props.cta_vertical === 'top';
   const contentV = props.content_vertical ?? 'middle';
-  const overlayGradient = cinematic
-    ? `linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.75) 100%)`
-    : `linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.55) 100%)`;
+  // Bottom-corner positioning fires when content sits at the bottom AND
+  // the alignment is left/right (not center). This is the Blue Bottle
+  // move — type as overlay annotation in the lower corner of a
+  // photo-dominant frame, never centered mid-image.
+  const cornerAlign: 'left' | 'right' | null =
+    contentV === 'bottom' && (props.cta_align === 'left' || props.cta_align === 'right')
+      ? props.cta_align
+      : null;
+  const overlayGradient = cornerAlign
+    ? // Heavier bottom shade so corner-positioned text reads cleanly
+      `linear-gradient(180deg, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.20) 50%, rgba(0,0,0,0.78) 100%)`
+    : cinematic
+      ? `linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.75) 100%)`
+      : `linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.55) 100%)`;
+  // Heavier display weight overrides the preset's `light` value when
+  // type is competing with a busy photo — a thin display weight gets
+  // visually swallowed by photographic detail. Keep preset weight for
+  // standard fullscreen; bump for cinematic.
+  const cinematicDisplayStyle = {
+    ...displayStyle(tokens, 'xl'),
+    fontWeight: cinematic ? 600 : (displayStyle(tokens).fontWeight as number),
+  };
+  const minH = cinematic ? '88vh' : '64vh';
   return (
     <section
-      className={`relative overflow-hidden px-6 ${cinematic ? 'py-24 md:py-32' : 'py-16'} text-center`}
-      style={{ color: background, background: dark, minHeight: cinematic ? '78vh' : '60vh' }}
+      className={`relative overflow-hidden px-6 ${cinematic ? 'py-24 md:py-32' : 'py-16'} ${cornerAlign ? '' : 'text-center'}`}
+      style={{ color: background, background: dark, minHeight: minH }}
     >
       {ctx.heroImageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -300,24 +326,40 @@ function Fullscreen({
         />
       )}
       <div className="absolute inset-0" style={{ background: overlayGradient }} />
-      <div className={`absolute inset-0 flex flex-col ${vAlignClass(contentV)} px-6`}>
-        <div className="relative z-10 max-w-2xl mx-auto space-y-5 w-full">
-          <Lockup ctx={ctx} tokens={tokens} />
+      {cornerAlign ? (
+        // ============= CORNER VARIANT (Blue Bottle move) =============
+        <div
+          className={`absolute z-10 max-w-xl space-y-4 ${cornerAlign === 'right' ? 'right-6 md:right-12' : 'left-6 md:left-12'}`}
+          style={{ bottom: cinematic ? 56 : 40 }}
+        >
+          {props.eyebrow_text && (
+            <span
+              className="block text-xs uppercase tracking-[0.32em] opacity-90"
+              style={{
+                color: background,
+                fontFamily: 'var(--font-body, var(--theme-body, var(--font-sans, monospace)))',
+                fontFeatureSettings: '"smcp"',
+              }}
+            >
+              {props.eyebrow_text}
+            </span>
+          )}
+          <h1
+            className="text-4xl md:text-6xl lg:text-7xl leading-[0.95] tracking-tight"
+            style={cinematicDisplayStyle}
+          >
+            {ctx.name}
+          </h1>
           {ctx.tagline && (
             <p
-              className={`${cinematic ? 'text-xl' : 'text-lg'} opacity-95 max-w-xl mx-auto leading-relaxed`}
+              className="text-base md:text-lg opacity-95 max-w-md leading-[1.55]"
               style={bodyStyle()}
             >
               {ctx.tagline}
             </p>
           )}
-          {props.subhead && (
-            <p className="text-sm opacity-80 max-w-lg mx-auto" style={bodyStyle()}>
-              {props.subhead}
-            </p>
-          )}
-          {!ctaHidden(props) && !ctaBottom && !ctaTop && (
-            <div className={`flex mt-2 ${rowAlignClass(props.cta_align)}`}>
+          {!ctaHidden(props) && (
+            <div className="flex pt-2">
               <a
                 href={props.cta_href ?? '/menu'}
                 className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'lg')}`}
@@ -328,20 +370,65 @@ function Fullscreen({
             </div>
           )}
         </div>
-      </div>
-      {!ctaHidden(props) && (ctaBottom || ctaTop) && (
-        <div
-          className={`absolute inset-x-0 z-10 flex px-6 ${rowAlignClass(props.cta_align)}`}
-          style={ctaBottom ? { bottom: 32 } : { top: 32 }}
-        >
-          <a
-            href={props.cta_href ?? '/menu'}
-            className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'lg')}`}
-            style={{ background, color: primary }}
-          >
-            {props.cta_label ?? 'Lihat Menu →'}
-          </a>
-        </div>
+      ) : (
+        // ============= CENTERED VARIANT (default fullscreen) =============
+        <>
+          <div className={`absolute inset-0 flex flex-col ${vAlignClass(contentV)} px-6`}>
+            <div className="relative z-10 max-w-2xl mx-auto space-y-5 w-full">
+              {props.eyebrow_text && (
+                <span
+                  className="block text-xs uppercase tracking-[0.32em] opacity-90"
+                  style={{
+                    color: background,
+                    fontFamily: 'var(--font-body, var(--theme-body, var(--font-sans, monospace)))',
+                    fontFeatureSettings: '"smcp"',
+                  }}
+                >
+                  {props.eyebrow_text}
+                </span>
+              )}
+              <Lockup ctx={ctx} tokens={tokens} />
+              {ctx.tagline && (
+                <p
+                  className={`${cinematic ? 'text-xl' : 'text-lg'} opacity-95 max-w-xl mx-auto leading-relaxed`}
+                  style={bodyStyle()}
+                >
+                  {ctx.tagline}
+                </p>
+              )}
+              {props.subhead && (
+                <p className="text-sm opacity-80 max-w-lg mx-auto" style={bodyStyle()}>
+                  {props.subhead}
+                </p>
+              )}
+              {!ctaHidden(props) && !ctaBottom && !ctaTop && (
+                <div className={`flex mt-2 ${rowAlignClass(props.cta_align)}`}>
+                  <a
+                    href={props.cta_href ?? '/menu'}
+                    className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'lg')}`}
+                    style={{ background, color: primary }}
+                  >
+                    {props.cta_label ?? 'Lihat Menu →'}
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+          {!ctaHidden(props) && (ctaBottom || ctaTop) && (
+            <div
+              className={`absolute inset-x-0 z-10 flex px-6 ${rowAlignClass(props.cta_align)}`}
+              style={ctaBottom ? { bottom: 32 } : { top: 32 }}
+            >
+              <a
+                href={props.cta_href ?? '/menu'}
+                className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'lg')}`}
+                style={{ background, color: primary }}
+              >
+                {props.cta_label ?? 'Lihat Menu →'}
+              </a>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -369,31 +456,44 @@ function Editorial({
   const hasLogo = Boolean(ctx.logoUrl);
   return (
     <section
-      className="px-6 py-16"
+      className="px-6 py-20 md:py-28 lg:py-32"
       style={{ background: fieldBackground(tokens, ctx.colors), color: dark }}
     >
-      <div className="max-w-4xl mx-auto">
-        <div className="grid gap-10 md:grid-cols-12 items-end">
-          <div className="md:col-span-7 space-y-5">
-            <Eyebrow tokens={tokens} ctx={ctx}>
-              Est. {new Date().getFullYear()} · Sajian
-            </Eyebrow>
+      <div className="max-w-6xl mx-auto">
+        <div className="grid gap-10 md:gap-14 lg:gap-20 md:grid-cols-12 items-center">
+          <div className="md:col-span-7 space-y-6">
+            {props.eyebrow_text && (
+              <Eyebrow tokens={tokens} ctx={ctx}>
+                {props.eyebrow_text}
+              </Eyebrow>
+            )}
             <h1
-              className="text-5xl md:text-6xl leading-[1.02] tracking-tight"
+              className="text-5xl md:text-7xl lg:text-[5.5rem] leading-[0.95] tracking-tight"
               style={displayStyle(tokens, 'xl')}
             >
               {ctx.name}
             </h1>
+            {/* Decorative rule — Lula-style editorial flourish. Single
+                accent-colored line at brand primary, sparse deployment. */}
+            <div
+              className="h-px w-16 md:w-24"
+              style={{ background: primary, opacity: 0.6 }}
+            />
             {ctx.tagline && (
-              <p className="text-base opacity-75 max-w-md leading-relaxed" style={bodyStyle()}>
+              <p
+                className="text-lg md:text-xl opacity-80 max-w-lg leading-[1.55]"
+                style={bodyStyle()}
+              >
                 {ctx.tagline}
               </p>
             )}
-            <div className={`flex items-center gap-4 ${rowAlignClass(props.cta_align ?? 'left')}`}>
+            <div
+              className={`flex items-center gap-4 pt-2 ${rowAlignClass(props.cta_align ?? 'left')}`}
+            >
               {!ctaHidden(props) && (
                 <a
                   href={props.cta_href ?? '/menu'}
-                  className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size)}`}
+                  className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size ?? 'lg')}`}
                   style={{ background: primary }}
                 >
                   {props.cta_label ?? 'Lihat Menu'}
@@ -403,10 +503,11 @@ function Editorial({
           </div>
           <div className="md:col-span-5">
             {hasImage ? (
-              <div
-                className="aspect-[3/4] rounded-xl overflow-hidden"
-                style={{ background: `${primary}14`, border: `1px solid ${primary}22` }}
-              >
+              // Photo-as-art-object: clean rectangle, no border, no tint.
+              // Lula treatment — let the photograph carry without visual
+              // crutches. Aspect bumped from 3/4 to 4/5 for more vertical
+              // presence next to the oversized headline.
+              <div className="aspect-[4/5] rounded-sm overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={ctx.heroImageUrl!}
@@ -415,29 +516,23 @@ function Editorial({
                 />
               </div>
             ) : hasLogo ? (
-              // Graceful degradation: logo as focal point. The aspect-[3/4]
-              // proportions of the image case become a centered logo plate
-              // tinted with the brand primary. Reads as deliberate, not
-              // missing-content.
+              // Graceful degradation: logo as focal point.
               <div
-                className="aspect-[3/4] rounded-xl overflow-hidden flex items-center justify-center"
-                style={{
-                  background: `${primary}10`,
-                  border: `1px solid ${primary}22`,
-                }}
+                className="aspect-[4/5] rounded-sm overflow-hidden flex items-center justify-center"
+                style={{ background: `${primary}10` }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={ctx.logoUrl!}
                   alt=""
-                  className="w-3/5 max-w-[200px] aspect-square rounded-2xl object-cover"
-                  style={{ boxShadow: `0 8px 32px -12px ${primary}55` }}
+                  className="w-3/5 max-w-[220px] aspect-square rounded-2xl object-cover"
+                  style={{ boxShadow: `0 12px 40px -16px ${primary}55` }}
                 />
               </div>
             ) : (
               <div
-                className="aspect-[3/4] rounded-xl"
-                style={{ background: `${primary}10`, border: `1px solid ${primary}22` }}
+                className="aspect-[4/5] rounded-sm"
+                style={{ background: `${primary}0a` }}
               />
             )}
           </div>

@@ -140,8 +140,8 @@ function WithMap({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: Con
 
   const mapBlock = (
     <div
-      className="md:col-span-3 rounded-3xl overflow-hidden border"
-      style={{ borderColor: `${ctx.colors.primary}22`, minHeight: 240 }}
+      className="md:col-span-3 rounded-sm overflow-hidden"
+      style={{ minHeight: 320 }}
     >
       {address ? (
         <iframe
@@ -150,7 +150,7 @@ function WithMap({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: Con
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
           className="w-full h-full block"
-          style={{ border: 0, minHeight: 240 }}
+          style={{ border: 0, minHeight: 320 }}
         />
       ) : (
         <div className="h-full w-full flex items-center justify-center text-sm opacity-60 p-6 text-center">
@@ -161,24 +161,40 @@ function WithMap({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: Con
   );
 
   const infoBlock = (
-    <div className={`md:col-span-2 space-y-3 ${textAlignClass(align)}`}>
+    <div className={`md:col-span-2 space-y-5 ${textAlignClass(align)}`}>
       <h2
-        className="text-xl font-semibold tracking-tight"
-        style={{ color: ctx.colors.primary, fontFamily: 'var(--font-display, serif)' }}
+        className="text-3xl md:text-4xl font-semibold tracking-tight leading-[1.05]"
+        style={{
+          color: ctx.colors.primary,
+          fontFamily: 'var(--font-heading, var(--theme-display, var(--font-display, serif)))',
+        }}
       >
         {props.heading ?? 'Kontak & lokasi'}
       </h2>
-      {address && <p className="text-sm opacity-85 leading-relaxed">{address}</p>}
-      {props.hours_line && <p className="text-xs opacity-60">{props.hours_line}</p>}
       <div
-        className={`flex flex-wrap gap-2 ${rowAlignClass(props.cta_align ?? align)}`}
+        className="h-px w-12"
+        style={{ background: ctx.colors.primary, opacity: 0.5 }}
+      />
+      {address && (
+        <p
+          className="text-base md:text-lg opacity-85 leading-[1.6] max-w-md"
+          style={{ fontFamily: 'var(--font-body, var(--theme-body, var(--font-sans, system-ui, sans-serif)))' }}
+        >
+          {address}
+        </p>
+      )}
+      {props.hours_line && (
+        <p className="text-sm opacity-65 uppercase tracking-[0.18em]">{props.hours_line}</p>
+      )}
+      <div
+        className={`flex flex-wrap gap-3 pt-2 ${rowAlignClass(props.cta_align ?? align)}`}
       >
         {whatsapp && whatsappCtaVisible(props) && (
           <a
             href={waLink(whatsapp)}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size)}`}
+            className={`inline-block rounded-full font-medium text-white ${ctaSizeClass(props.cta_size ?? 'md')}`}
             style={{ background: ctx.colors.primary }}
           >
             {props.whatsapp_cta_label ?? 'Chat WhatsApp'}
@@ -189,7 +205,7 @@ function WithMap({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: Con
             href={openSrc}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size)}`}
+            className={`inline-block rounded-full font-medium ${ctaSizeClass(props.cta_size ?? 'md')}`}
             style={{ background: `${ctx.colors.primary}14`, color: ctx.colors.primary }}
           >
             Buka di Maps
@@ -201,10 +217,10 @@ function WithMap({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: Con
 
   return (
     <section
-      className="px-6 py-16"
+      className="px-6 py-20 md:py-24"
       style={{ background: ctx.colors.background, color: ctx.colors.dark }}
     >
-      <div className="max-w-4xl mx-auto grid gap-4 md:grid-cols-5 items-stretch">
+      <div className="max-w-5xl mx-auto grid gap-10 md:gap-14 md:grid-cols-5 items-center">
         {mapAbove ? (
           <>
             {mapBlock}

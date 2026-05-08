@@ -129,10 +129,10 @@ function WithImage({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: A
   const imageLeft = props.image_position === 'left';
   const align = props.text_align ?? 'left';
   const imageBlock = (
-    <div
-      className="aspect-square rounded-3xl overflow-hidden"
-      style={{ background: `${ctx.colors.primary}18` }}
-    >
+    // Photo-as-art-object treatment. Aspect-[4/5] vertical for more
+    // editorial presence next to copy. No border, no tint — let the
+    // photograph carry the section.
+    <div className="aspect-[4/5] rounded-sm overflow-hidden">
       {(props.image_url ?? ctx.heroImageUrl) ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -141,29 +141,51 @@ function WithImage({ ctx, props }: { ctx: SectionComponentProps['ctx']; props: A
           className="h-full w-full object-cover"
         />
       ) : (
-        <div className="h-full w-full flex items-center justify-center opacity-40 text-sm">
+        <div
+          className="h-full w-full flex items-center justify-center opacity-40 text-sm"
+          style={{ background: `${ctx.colors.primary}10` }}
+        >
           Foto suasana
         </div>
       )}
     </div>
   );
   const copyBlock = (
-    <div className={`space-y-3 ${textAlignClass(align)}`}>
+    <div className={`space-y-5 ${textAlignClass(align)}`}>
       <h2
-        className={`font-semibold tracking-tight ${headingSizeClass(props.heading_size)}`}
-        style={{ color: ctx.colors.primary, fontFamily: 'var(--font-display, serif)' }}
+        className="text-3xl md:text-4xl font-semibold tracking-tight leading-[1.05]"
+        style={{
+          color: ctx.colors.primary,
+          fontFamily: 'var(--font-heading, var(--theme-display, var(--font-display, serif)))',
+        }}
       >
         {props.heading ?? `Tentang ${ctx.name}`}
       </h2>
+      <div
+        className="h-px w-12"
+        style={{ background: ctx.colors.primary, opacity: 0.5 }}
+      />
       {props.body && (
-        <p className="text-sm leading-relaxed opacity-80">{props.body}</p>
+        <p
+          className="text-base md:text-lg leading-[1.65] opacity-85 max-w-prose"
+          style={{ fontFamily: 'var(--font-body, var(--theme-body, var(--font-sans, system-ui, sans-serif)))' }}
+        >
+          {props.body}
+        </p>
       )}
       <Cta ctx={ctx} props={props} />
     </div>
   );
+  // Reference unused var to satisfy lint (heading_size remains in interface
+  // for backwards-compat callers; actual size is now driven by editorial
+  // hierarchy, not per-section).
+  void headingSizeClass;
   return (
-    <section className="px-6 py-16" style={{ background: ctx.colors.background, color: ctx.colors.dark }}>
-      <div className="max-w-4xl mx-auto grid gap-6 md:grid-cols-2 items-center">
+    <section
+      className="px-6 py-20 md:py-24"
+      style={{ background: ctx.colors.background, color: ctx.colors.dark }}
+    >
+      <div className="max-w-5xl mx-auto grid gap-10 md:gap-14 lg:gap-20 md:grid-cols-2 items-center">
         {imageLeft ? imageBlock : copyBlock}
         {imageLeft ? copyBlock : imageBlock}
       </div>
