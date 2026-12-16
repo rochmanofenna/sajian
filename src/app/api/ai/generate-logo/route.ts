@@ -16,7 +16,7 @@ import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { nanoid } from 'nanoid';
 import { getAnthropic, CLAUDE_MODEL } from '@/lib/ai/anthropic';
-import { getOpenAI, hasOpenAI, downloadImage } from '@/lib/ai/openai';
+import { getOpenAI, hasOpenAI, generateImage } from '@/lib/ai/openai';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { errorResponse, badRequest } from '@/lib/api/errors';
@@ -128,7 +128,7 @@ export async function POST(req: Request) {
 
     const service = createServiceClient();
 
-    // Preferred: DALL-E 3 produces three variants in parallel. Each is
+    // Preferred: gpt-image produces three variants in parallel. Each is
     // downloaded, vision-checked for stray text, and stashed in Supabase
     // so the 1-hour OpenAI URLs don't matter — the owner can revisit the
     // options later in /setup. Options that fail the text check are
@@ -136,38 +136,33 @@ export async function POST(req: Request) {
     if (hasOpenAI()) {
       const openai = getOpenAI();
 
-      async function generateOne(hint: string, attempt = 1): Promise<string | null> {
-        const gen = await openai.images.generate({
-          model: 'dall-e-3',
+      async function generateOne(hint: string, attempt = 1): Promise<Buffer | null> {
+        const buf = await generateImage({
           prompt: buildLogoPrompt(body, hint),
-          n: 1,
           size: '1024x1024',
-          quality: 'standard',
-          style: 'vivid',
+          quality: 'low',
         });
-        const url = gen.data?.[0]?.url;
-        if (!url) return null;
-        const clean = await isTextFree(openai, url);
+        if (!buf) return null;
+        const clean = await isTextFree(openai, `data:image/png;base64,${buf.toString('base64')}`);
         if (!clean && attempt < 3) {
           console.warn(
             `[generate-logo] text detected on ${hint} attempt ${attempt}, regenerating`,
           );
           return generateOne(hint, attempt + 1);
         }
-        return url;
+        return buf;
       }
 
-      const urls = (await Promise.allSettled(STYLE_HINTS.map((h) => generateOne(h))))
+      const images = (await Promise.allSettled(STYLE_HINTS.map((h) => generateOne(h))))
         .filter(
-          (r): r is PromiseFulfilledResult<string | null> =>
+          (r): r is PromiseFulfilledResult<Buffer | null> =>
             r.status === 'fulfilled' && Boolean(r.value),
         )
-        .map((r) => r.value as string);
+        .map((r) => r.value as Buffer);
 
       const logos: string[] = [];
-      for (const url of urls) {
+      for (const buf of images) {
         try {
-          const buf = await downloadImage(url);
           const path = `user-${user.id}/logos/${nanoid()}.png`;
           const { error: upErr } = await service.storage
             .from('assets')
@@ -186,9 +181,9 @@ export async function POST(req: Request) {
       if (logos.length > 0) {
         return NextResponse.json({ logos, logo_url: logos[0] });
       }
-      // If every DALL-E call failed, fall through to Claude as a last
+      // If every image call failed, fall through to Claude as a last
       // resort so the user isn't left with a blank logo slot.
-      console.warn('[generate-logo] all DALL-E calls failed, falling back to Claude SVG');
+      console.warn('[generate-logo] all image calls failed, falling back to Claude SVG');
     }
 
     // Fallback path: Claude SVG. Lower visual quality but always available,

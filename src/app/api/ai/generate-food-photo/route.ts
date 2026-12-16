@@ -1,6 +1,6 @@
 // POST /api/ai/generate-food-photo
 //
-// Generates a single photorealistic food photo for one menu item via DALL-E 3.
+// Generates a single photorealistic food photo for one menu item via OpenAI gpt-image.
 // Used from the onboarding MenuEditor and admin MenuEditor to fill in photos
 // for restaurants that don't have their own. Owner can always upload a real
 // photo instead; this is the "good enough so the menu doesn't look bare" path.
@@ -19,7 +19,7 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { errorResponse, badRequest } from '@/lib/api/errors';
 import { allow, AI_RATE_PROFILES } from '@/lib/ai/rate-limit';
-import { getOpenAI, hasOpenAI, downloadImage } from '@/lib/ai/openai';
+import { hasOpenAI, generateImage } from '@/lib/ai/openai';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -75,21 +75,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const openai = getOpenAI();
-    const response = await openai.images.generate({
-      model: 'dall-e-3',
+    const raw = await generateImage({
       prompt: buildPrompt(body),
-      n: 1,
       size: '1024x1024',
-      quality: 'standard',
-      style: 'natural',
+      quality: 'medium',
     });
-    const url = response.data?.[0]?.url;
-    if (!url) {
+    if (!raw) {
       return NextResponse.json({ error: 'Foto gagal dibuat, coba lagi.' }, { status: 502 });
     }
 
-    const raw = await downloadImage(url);
     // Resize to 800px — matches the menu-item upload pipeline so the
     // storefront doesn't have to deal with size drift between owner uploads
     // and AI-generated photos.

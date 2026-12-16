@@ -1,4 +1,4 @@
-// OpenAI client used exclusively for image generation (DALL-E 3). Text +
+// OpenAI client used exclusively for image generation (gpt-image). Text +
 // vision still go through Claude — OpenAI here only handles pixels.
 //
 // The getter throws with a clear message when OPENAI_API_KEY is missing so
@@ -23,10 +23,25 @@ export function getOpenAI(): OpenAI {
   return client;
 }
 
-// Download a generated image from OpenAI's CDN. The URLs expire after an
-// hour, so callers MUST persist the bytes immediately.
-export async function downloadImage(url: string): Promise<Buffer> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to download generated image: ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+// dall-e-3 was retired by OpenAI; gpt-image models return the image bytes
+// inline as base64 (no hosted URL), so callers get a Buffer to persist.
+export const IMAGE_MODEL = 'gpt-image-2';
+
+export type ImageSize = '1024x1024' | '1536x1024' | '1024x1536';
+export type ImageQuality = 'low' | 'medium' | 'high';
+
+export async function generateImage(opts: {
+  prompt: string;
+  size: ImageSize;
+  quality: ImageQuality;
+}): Promise<Buffer | null> {
+  const res = await getOpenAI().images.generate({
+    model: IMAGE_MODEL,
+    prompt: opts.prompt,
+    n: 1,
+    size: opts.size,
+    quality: opts.quality,
+  });
+  const b64 = res.data?.[0]?.b64_json;
+  return b64 ? Buffer.from(b64, 'base64') : null;
 }

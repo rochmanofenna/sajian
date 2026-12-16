@@ -1,6 +1,6 @@
 // POST /api/ai/generate-section-image
 //
-// Generates a section hero / gallery / background image via DALL-E 3.
+// Generates a section hero / gallery / background image via OpenAI gpt-image.
 // Used by the chat's `generate_section_image` action — e.g. "bikin foto
 // hero suasana restoran" updates the hero section's background.
 //
@@ -21,7 +21,7 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { errorResponse, badRequest } from '@/lib/api/errors';
 import { allow, AI_RATE_PROFILES } from '@/lib/ai/rate-limit';
-import { getOpenAI, hasOpenAI, downloadImage } from '@/lib/ai/openai';
+import { hasOpenAI, generateImage } from '@/lib/ai/openai';
 import { isKnownSection } from '@/lib/storefront/section-registry';
 
 export const runtime = 'nodejs';
@@ -85,21 +85,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const openai = getOpenAI();
-    const response = await openai.images.generate({
-      model: 'dall-e-3',
+    const raw = await generateImage({
       prompt: buildPrompt(body),
-      n: 1,
-      size: body.section_type === 'hero' ? '1792x1024' : '1024x1024',
-      quality: 'standard',
-      style: 'natural',
+      size: body.section_type === 'hero' ? '1536x1024' : '1024x1024',
+      quality: 'medium',
     });
-    const url = response.data?.[0]?.url;
-    if (!url) {
+    if (!raw) {
       return NextResponse.json({ error: 'Foto gagal dibuat, coba lagi.' }, { status: 502 });
     }
 
-    const raw = await downloadImage(url);
     // Hero gets wider output; everything else is square-ish. Cap long edge
     // at 1600px for storefront speed.
     const isHero = body.section_type === 'hero';
